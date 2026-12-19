@@ -1,0 +1,23 @@
+{
+  "name": "jyn-tablica-live",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "apps/worker"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n worker,web -c magenta,cyan \"npm run dev -w apps/worker\" \"npm run dev -w apps/web\"",
+    "build": "npm run build -w apps/web",
+    "typecheck": "npm run typecheck -w apps/worker && npm run typecheck -w apps/web",
+    "test:sync": "node scripts/sync-test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "10.1.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261216.1": true
+  }
+}
