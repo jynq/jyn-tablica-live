@@ -69,6 +69,21 @@ Sprawdzenie samego stanu pokoju, na przykład po restarcie `npm run dev`:
 ROOM=moj-pokoj CHECK="oczekiwany tekst" npm run test:sync
 ```
 
+## Wdrożenie
+
+Strona stoi na GitHub Pages (https://jynq.github.io/jyn-tablica-live/), a Worker
+z Durable Objects na Cloudflare, bo Pages serwuje tylko pliki statyczne.
+
+1. Worker: `npx wrangler login`, potem `npm run deploy:worker`. Wrangler wypisze
+   adres w rodzaju `jyn-tablica-live.<konto>.workers.dev`.
+2. GitHub → Settings → Secrets and variables → Actions → Variables: dodaj
+   `SYNC_HOST` z tym adresem, bez `https://`.
+3. GitHub → Settings → Pages → Source: **GitHub Actions**.
+
+Każdy push na `main` publikuje stronę (`.github/workflows/deploy.yml`). Można ją
+też wdrożyć ręcznie z zakładki Actions. Zmiany w Workerze wymagają ponownego
+`npm run deploy:worker`.
+
 ## Inne polecenia
 
 ```bash

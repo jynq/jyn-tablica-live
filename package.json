@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "concurrently -k -n worker,web -c magenta,cyan \"npm run dev -w apps/worker\" \"npm run dev -w apps/web\"",
     "build": "npm run build -w apps/web",
+    "deploy:worker": "npm run deploy -w apps/worker",
     "typecheck": "npm run typecheck -w apps/worker && npm run typecheck -w apps/web",
     "test:sync": "node scripts/sync-test.mjs"
   },

@@ -1,0 +1,50 @@
+name: CI i deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Bez adresu Workera strona nie miałaby się z czym połączyć.
+      - name: Sprawdź SYNC_HOST
+        if: github.event_name != 'pull_request'
+        run: test -n "$SYNC_HOST" || { echo "::error::Brak zmiennej SYNC_HOST, patrz README (Wdrożenie)"; exit 1; }
+        env:
+          SYNC_HOST: ${{ vars.SYNC_HOST }}
+      # Na GitHub Pages aplikacja działa pod /<nazwa-repo>/.
+      - run: npm run build -w apps/web -- --base=/${{ github.event.repository.name }}/
+        env:
+          VITE_SYNC_HOST: ${{ vars.SYNC_HOST }}
+      # Pages nie zna adresów /r/<pokój>, więc jako stronę 404 podaje tę samą aplikację.
+      - run: cp apps/web/dist/index.html apps/web/dist/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

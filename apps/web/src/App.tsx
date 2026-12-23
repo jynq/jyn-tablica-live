@@ -4,10 +4,13 @@ import * as Y from "yjs";
 import { roomFromPath } from "./room";
 import { SharedTextarea } from "./SharedTextarea";
 
+/** Host Workera, gdy strona stoi gdzie indziej (GitHub Pages); domyślnie własny host. */
+const SYNC_HOST = import.meta.env.VITE_SYNC_HOST || window.location.host;
+
 export function App() {
   const room = useMemo(() => roomFromPath(window.location.pathname), []);
   const doc = useMemo(() => new Y.Doc(), []);
-  const provider = useYProvider({ party: "tablica", room, doc });
+  const provider = useYProvider({ host: SYNC_HOST, party: "tablica", room, doc });
   const [status, setStatus] = useState<string>("connecting");
 
   useEffect(() => {
