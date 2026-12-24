@@ -15,6 +15,7 @@ import * as Y from "yjs";
 // Ten sam moduł, którego używa aplikacja (Node uruchamia .ts bez kompilacji).
 import { addNote, createUndoManager, deleteNote, listNotes, moveNote, setNoteColor, LOCAL_ORIGIN } from "../apps/web/src/notes.ts";
 import * as M from "../apps/web/src/meeting.ts";
+import { buildTimeline, ReplayDoc, stepIndexAt, stepIndexAtTime } from "../apps/web/src/history.ts";
 
 const HOST = process.env.HOST ?? "localhost:5317";
 // Lokalnie http/ws, na publicznym adresie https/wss (np. HOST=jyn-tablica-live.….workers.dev).
@@ -132,6 +133,7 @@ async function main() {
   await testAwareness();
   await testNotes();
   await testMeeting();
+  await testHistory();
   await testDemo();
   await testRateLimit();
 
@@ -248,6 +250,62 @@ async function testMeeting() {
 
   close(a);
   close(b);
+}
+
+// Odtwarzanie: historia aktualizacji w SQLite pokoju, dostęp tylko z tokenem, stan w chwili T.
+async function testHistory() {
+  console.log("\nOdtwarzanie (historia):");
+  const room = `${ROOM}-hist`;
+  const created = await api("/api/rooms", { method: "POST", body: { name: room, password: PASSWORD } });
+  const token = created.data.token;
+  const h = (t) => api(`/api/rooms/${room}/history`, { token: t });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  expect((await h(null)).status === 401, "historia bez tokenu: 401");
+  expect((await h(TOKEN)).status === 401, "historia z tokenem innego pokoju: 401");
+
+  const a = client("A", room, token);
+  await synced(a);
+  const id = addNote(a.doc, { x: 100, y: 100, author: "A", text: "wersja 1" });
+  await sleep(600);
+  const first = await h(token);
+  expect(first.status === 200 && first.data.rows.length >= 1, `historia po pierwszej zmianie: ${first.data.rows.length} wiersz(e)`);
+  const t1 = Math.max(...first.data.rows.map((r) => r.ts));
+  await sleep(1100);
+
+  const text = listNotes(a.doc).find((n) => n.id === id).text;
+  a.doc.transact(() => { text.delete(0, text.length); text.insert(0, "wersja 2"); });
+  moveNote(a.doc, id, 500, 300);
+  await sleep(600);
+  const second = await h(token);
+  expect(second.data.rows.length > first.data.rows.length, `historia rośnie: ${first.data.rows.length} → ${second.data.rows.length}`);
+
+  const { steps, duration } = buildTimeline(second.data.rows);
+  const replay = new ReplayDoc(steps);
+  const atT1 = listNotes(replay.seek(stepIndexAtTime(steps, t1))).find((n) => n.id === id);
+  expect(atT1?.text.toString() === "wersja 1" && atT1.x === 100, "odtworzenie do chwili T1: „wersja 1” na starym miejscu");
+  const atEnd = listNotes(replay.seek(stepIndexAt(steps, duration))).find((n) => n.id === id);
+  expect(atEnd?.text.toString() === "wersja 2" && atEnd.x === 500, "odtworzenie do końca: „wersja 2” po przesunięciu");
+  const back = listNotes(replay.seek(stepIndexAtTime(steps, t1))).find((n) => n.id === id);
+  expect(back?.text.toString() === "wersja 1", "cofnięcie suwaka odbudowuje wcześniejszy stan");
+  expect(listNotes(a.doc).find((n) => n.id === id).text.toString() === "wersja 2", "odtwarzanie nie zmienia żywej tablicy");
+
+  if (LOCAL) {
+    // Kompaktowanie: >600 osobnych wierszy (każde pobranie historii dopisuje zaległe zmiany).
+    for (let i = 0; i < 620; i++) {
+      text.insert(text.length, i % 10 === 0 ? "\n" : ".");
+      await sleep(8);
+      await h(token);
+    }
+    await sleep(300);
+    const big = await h(token);
+    const rows = big.data.rows;
+    expect(rows.length <= 600 && rows[0].kind === "snapshot", `kompaktowanie: ${rows.length} wierszy, pierwszy to migawka`);
+    const t = buildTimeline(rows);
+    const end = listNotes(new ReplayDoc(t.steps).seek(t.steps.length - 1)).find((n) => n.id === id);
+    expect(end?.text.toString() === text.toString(), "po kompaktowaniu odtworzenie do końca daje dokładnie żywy stan");
+  }
+  close(a);
 }
 
 // Limit prób: 10/min na IP+pokój (Rate Limiting binding) i 20 błędnych haseł / 10 min na pokój (Durable Object).

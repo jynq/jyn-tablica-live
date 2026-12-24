@@ -75,6 +75,10 @@ scripts/     test synchronizacji dwóch klientów
 - W trybie dev Vite przekazuje `/parties/*` (także WebSockety) i `/api/*` do
   `wrangler dev`, więc klient zawsze łączy się z własnym hostem.
 
+### Odtwarzanie
+
+Przycisk **⏪ Odtwórz** pokazuje, jak powstawała tablica: suwak czasu, play/pauza i prędkość 1×/4×/16×. Podgląd jest tylko do odczytu i działa na osobnym `Y.Doc`, więc żywa tablica dalej się synchronizuje. Długie przerwy są skrócone do 1,5 s. Historia to połączone aktualizacje Yjs zapisywane w SQLite obiektu pokoju (`GET /api/rooms/:id/history`, tylko z tokenem pokoju). Powyżej 600 wierszy albo 4 MB najstarsza połowa łączy się w jedną migawkę.
+
 ### Hasła i dostęp
 
 - Durable Object pokoju trzyma w SQLite (tabela `room`) tylko skrót hasła:

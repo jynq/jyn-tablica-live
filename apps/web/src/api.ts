@@ -57,3 +57,8 @@ export async function checkSession(room: string, token: string): Promise<boolean
 export async function resetDemo(token: string): Promise<void> {
   await call("/api/rooms/demo/reset", { method: "POST", headers: { authorization: `Bearer ${token}` } });
 }
+
+export async function fetchHistory(room: string, token: string): Promise<import("./history").HistoryRow[]> {
+  const data = await call(`/api/rooms/${room}/history`, { method: "GET", headers: { authorization: `Bearer ${token}` } });
+  return (data.rows as import("./history").HistoryRow[]) ?? [];
+}

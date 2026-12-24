@@ -178,3 +178,21 @@ header { align-items: center; }
   background: rgb(255 255 255 / 0.85); padding: 1px 7px; border-radius: 999px; pointer-events: none;
 }
 .vote-badge-mine { background: #3e63dd; color: #fff; }
+
+/* --- odtwarzanie --- */
+.replay-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 4px; }
+.replay-bar button { font: inherit; font-size: 0.9rem; padding: 6px 12px; border-radius: 8px; border: 1px solid #d0d0c8; background: #fff; cursor: pointer; }
+.replay-bar button.primary { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+.replay-bar input[type="range"] { flex: 1; min-width: 200px; accent-color: #3e63dd; }
+.replay-time { font-variant-numeric: tabular-nums; min-width: 230px; }
+.replay-speeds { display: inline-flex; }
+.replay-speeds button { border-radius: 0; margin-left: -1px; }
+.replay-speeds button:first-child { border-radius: 8px 0 0 8px; }
+.replay-speeds button:last-child { border-radius: 0 8px 8px 0; }
+.replay-speeds button.on { background: #3e63dd; color: #fff; border-color: #3e63dd; }
+.replay-exit { margin-left: auto; }
+.replay-hint { margin: 0 0 10px; }
+.replay-board { background-color: #fbfbf8; }
+.replay-note { transition: transform 300ms ease; }
+.replay-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.replay-col-title { display: block; padding-top: 8px; }

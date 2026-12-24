@@ -20,6 +20,17 @@ const ROOM_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MIN_PASSWORD = 4;
 /** Ścisły limit w obiekcie pokoju: po tylu błędnych hasłach w oknie pokój chwilowo nie przyjmuje prób. */
 const MAX_FAILED = 20;
+/** Historia do odtwarzania: po przekroczeniu limitu najstarsza połowa wierszy łączy się w jedną migawkę. */
+const HISTORY_MAX_ROWS = 600;
+const HISTORY_MAX_BYTES = 4 * 1024 * 1024;
+
+type HistoryRow = { ts: number; kind: "snapshot" | "update"; data: string };
+
+function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
 const FAILED_WINDOW_MS = 10 * 60 * 1000;
 
 type JoinResult = "ok" | "wrong-password" | "no-room" | "locked";
@@ -41,6 +52,9 @@ export class Tablica extends YServer<Env> {
       "CREATE TABLE IF NOT EXISTS ydoc (id INTEGER PRIMARY KEY CHECK (id = 1), state BLOB NOT NULL, updated_at INTEGER NOT NULL)",
     );
     this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS history (seq INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, data BLOB NOT NULL)",
+    );
+    this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL, password_hash BLOB NOT NULL, salt BLOB NOT NULL, created_at INTEGER NOT NULL)",
     );
   }
@@ -55,8 +69,67 @@ export class Tablica extends YServer<Env> {
     }
   }
 
+  /** Aktualizacje Yjs od ostatniego zapisu historii (łączone w jeden wiersz). */
+  private pending: Uint8Array[] = [];
+  private pendingTs = 0;
+
+  async onStart() {
+    await super.onStart();
+    this.ensureTables();
+    // Pokój sprzed odtwarzania (albo bez historii): stan startowy jako pierwsza migawka.
+    const hasHistory = this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM history").one().n > 0;
+    if (!hasHistory && Y.encodeStateAsUpdate(this.document).length > 2) { // pusty dokument koduje się jako 2 bajty
+      this.ctx.storage.sql.exec(
+        "INSERT INTO history (ts, kind, data) VALUES (?, 'snapshot', ?)",
+        Date.now(),
+        Y.encodeStateAsUpdate(this.document),
+      );
+    }
+    this.document.on("update", (update: Uint8Array) => {
+      this.pending.push(update);
+      this.pendingTs = Date.now();
+    });
+  }
+
+  /** Dopisuje zebrane aktualizacje jako jeden wiersz historii i w razie potrzeby kompaktuje. */
+  private flushHistory() {
+    if (this.pending.length === 0) return;
+    this.ensureTables();
+    const merged = Y.mergeUpdates(this.pending);
+    this.ctx.storage.sql.exec("INSERT INTO history (ts, kind, data) VALUES (?, 'update', ?)", this.pendingTs, merged);
+    this.pending = [];
+    this.compactHistory();
+  }
+
+  private compactHistory() {
+    const { n, bytes } = this.ctx.storage.sql
+      .exec<{ n: number; bytes: number }>("SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)), 0) AS bytes FROM history")
+      .one();
+    if (n <= HISTORY_MAX_ROWS && bytes <= HISTORY_MAX_BYTES) return;
+    const oldest = this.ctx.storage.sql
+      .exec<{ seq: number; ts: number; data: ArrayBuffer }>("SELECT seq, ts, data FROM history ORDER BY seq LIMIT ?", Math.ceil(n / 2))
+      .toArray();
+    const last = oldest[oldest.length - 1];
+    const snapshot = Y.mergeUpdates(oldest.map((r) => new Uint8Array(r.data)));
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM history WHERE seq <= ?", last.seq);
+      // migawka dostaje seq najstarszego usuniętego wiersza, żeby zostać na początku
+      this.ctx.storage.sql.exec("INSERT INTO history (seq, ts, kind, data) VALUES (?, ?, 'snapshot', ?)", oldest[0].seq, last.ts, snapshot);
+    });
+  }
+
+  /** RPC: historia do odtwarzania (najpierw dopisuje to, co jeszcze czeka w pamięci). */
+  async history(): Promise<HistoryRow[]> {
+    this.flushHistory();
+    return this.ctx.storage.sql
+      .exec<{ ts: number; kind: string; data: ArrayBuffer }>("SELECT ts, kind, data FROM history ORDER BY seq")
+      .toArray()
+      .map((r) => ({ ts: r.ts, kind: r.kind === "snapshot" ? "snapshot" : "update", data: toBase64(new Uint8Array(r.data)) }));
+  }
+
   async onSave() {
     this.ensureTables();
+    this.flushHistory();
     const state = Y.encodeStateAsUpdate(this.document);
     this.ctx.storage.sql.exec(
       "INSERT INTO ydoc (id, state, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at",
@@ -180,6 +253,13 @@ async function handleApi(request: Request, env: Env, url: URL, secret: string): 
   // GET /api/rooms/:id/session — czy token nadal ważny (klient sprawdza po zerwaniu połączenia)
   if (action === "session" && request.method === "GET") {
     return (await verifyToken(secret, bearer(request), room)) ? json({ ok: true }) : json({ error: "Sesja wygasła." }, 401);
+  }
+
+  // GET /api/rooms/:id/history — historia zmian do odtwarzania, tylko z tokenem tego pokoju
+  if (action === "history" && request.method === "GET") {
+    if (!(await verifyToken(secret, bearer(request), room))) return json({ error: "Najpierw wejdź do pokoju." }, 401);
+    const stub = await getServerByName(env.Tablica, room);
+    return json({ room, rows: await stub.history() });
   }
 
   // POST /api/rooms/demo/reset — „Wyczyść demo”, tylko z ważnym tokenem do demo
