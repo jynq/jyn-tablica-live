@@ -1,37 +1,23 @@
-import { useEffect, useMemo, useState } from "react";
-import useYProvider from "y-partyserver/react";
-import * as Y from "yjs";
+import { useCallback, useState } from "react";
+import { clearSession, getSession } from "./api";
+import { Home, JoinRoom } from "./Home";
+import { Room } from "./RoomView";
 import { roomFromPath } from "./room";
-import { SharedTextarea } from "./SharedTextarea";
 
-/** Host Workera, gdy strona stoi gdzie indziej (GitHub Pages); domyślnie własny host. */
-const SYNC_HOST = import.meta.env.VITE_SYNC_HOST || window.location.host;
-
+/** Strona główna pod "/", pokój pod /r/:id — do pokoju tylko z ważnym tokenem. */
 export function App() {
-  const room = useMemo(() => roomFromPath(window.location.pathname), []);
-  const doc = useMemo(() => new Y.Doc(), []);
-  const provider = useYProvider({ host: SYNC_HOST, party: "tablica", room, doc });
-  const [status, setStatus] = useState<string>("connecting");
+  const room = roomFromPath(window.location.pathname);
+  const [session, setSession] = useState(() => (room ? getSession(room) : null));
+  const [notice, setNotice] = useState<string | undefined>();
 
-  useEffect(() => {
-    const onStatus = (e: { status: string }) => setStatus(e.status);
-    provider.on("status", onStatus);
-    return () => provider.off("status", onStatus);
-  }, [provider]);
+  const onExpired = useCallback(() => {
+    if (!room) return;
+    clearSession(room);
+    setNotice("Sesja wygasła albo hasło się zmieniło. Wpisz hasło ponownie.");
+    setSession(null);
+  }, [room]);
 
-  return (
-    <main className="app">
-      <header>
-        <h1>Tablica Live</h1>
-        <span className="room">pokój: <code>{room}</code></span>
-        <span className={`status status-${status}`} data-testid="status">
-          {status === "connected" ? "połączono" : status === "connecting" ? "łączenie…" : "rozłączono"}
-        </span>
-      </header>
-      <p className="hint">
-        Otwórz tę stronę w drugiej karcie i pisz — tekst synchronizuje się na żywo.
-      </p>
-      <SharedTextarea text={doc.getText("notatka")} />
-    </main>
-  );
+  if (!room) return <Home />;
+  if (!session) return <JoinRoom room={room} notice={notice} onJoined={() => setSession(getSession(room))} />;
+  return <Room key={session.token} room={room} token={session.token} onExpired={onExpired} />;
 }

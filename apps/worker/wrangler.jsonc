@@ -4,6 +4,9 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Hasło pokoju demo jest celowo jawne (pokazane na stronie głównej i w README).
+  // TOKEN_SECRET NIE trafia tutaj: lokalnie .dev.vars, po wdrożeniu `wrangler secret put TOKEN_SECRET`.
+  "vars": { "DEMO_PASSWORD": "tablica-demo" },
   "durable_objects": {
     "bindings": [{ "name": "Tablica", "class_name": "Tablica" }]
   },
