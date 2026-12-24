@@ -63,6 +63,11 @@ scripts/     test synchronizacji dwóch klientów
   `POST /api/rooms/:id/join` z `{ password }` sprawdza hasło. Obie trasy
   zwracają token podpisany HMAC-SHA256, ważny 24 h. Klient trzyma go
   w `localStorage` osobno dla każdego pokoju.
+- **Limit prób:** wejście z hasłem i zakładanie pokoju mają limit 10 prób na
+  minutę na IP i pokój (Workers Rate Limiting, `ratelimits` w
+  `wrangler.jsonc`, odpowiedź 429). Ten limit jest przybliżony i liczony
+  osobno w każdej lokalizacji Cloudflare, więc obiekt pokoju dodatkowo
+  blokuje próby po 20 błędnych hasłach w ciągu 10 minut, niezależnie od IP.
 - WebSocket `/parties/tablica/:id?token=…` bez ważnego tokenu dla tego
   pokoju Worker odrzuca (401), zanim połączenie dotrze do Durable Objectu.
 - Pokój `demo` zakłada się sam przy pierwszym wejściu: dostaje hasło
@@ -137,7 +142,9 @@ proxy Vite i WebSocket, bez BroadcastChannel). Sprawdza:
    tekst, przesunięcie, kolor, usunięcie, cofnij/ponów tylko własnych zmian
    i trwałość po ponownym połączeniu,
 5. pokój demo: jawne hasło, zajęta nazwa „demo” i „Wyczyść demo” tylko
-   z tokenem (połączony klient od razu widzi przykładowe karteczki).
+   z tokenem (połączony klient od razu widzi przykładowe karteczki),
+6. limit prób: 11. próba z jednego IP dostaje 429, inny IP wchodzi dalej,
+   a po 20 błędnych hasłach z różnych IP pokój chwilowo blokuje próby.
 
 Sprawdzenie samego stanu pokoju, na przykład po restarcie `npm run dev`:
 

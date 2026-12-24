@@ -22,10 +22,15 @@ const DEMO_PASSWORD = "tablica-demo";
 const TIMEOUT = 10_000;
 let TOKEN = null;
 
-async function api(path, { method = "GET", body, token } = {}) {
+async function api(path, { method = "GET", body, token, ip } = {}) {
   const res = await fetch(`http://${HOST}${path}`, {
     method,
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      // Lokalnie możemy udawać różne IP; na Cloudflare ten nagłówek ustawia sama sieć.
+      ...(ip ? { "cf-connecting-ip": ip } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, data: await res.json().catch(() => ({})) };
@@ -122,6 +127,7 @@ async function main() {
   await testAwareness();
   await testNotes();
   await testDemo();
+  await testRateLimit();
 
   console.log(`\nWSZYSTKO OK (pokój ${ROOM}, tekst ${JSON.stringify(expected)})`);
 }
@@ -159,6 +165,28 @@ async function testAccess() {
   const session = await api(`/api/rooms/${ROOM}/session`, { token: TOKEN });
   expect(session.status === 200, "sprawdzenie sesji z tokenem: 200");
   expect((await api(`/api/rooms/${ROOM}/session`)).status === 401, "sprawdzenie sesji bez tokenu: 401");
+}
+
+// Limit prób: 10/min na IP+pokój (Rate Limiting binding) i 20 błędnych haseł / 10 min na pokój (Durable Object).
+async function testRateLimit() {
+  console.log("\nLimit prób hasła:");
+  const room = `${ROOM}-limit`;
+  const created = await api("/api/rooms", { method: "POST", body: { name: room, password: PASSWORD } });
+  if (created.status !== 201) throw new Error(`nie udało się założyć pokoju do testu limitu: ${created.status}`);
+
+  const ip = `203.0.113.${Date.now() % 250}`;
+  const statuses = [];
+  for (let i = 0; i < 10; i++) statuses.push((await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" }, ip })).status);
+  expect(statuses.every((s) => s === 401), "10 błędnych prób z jednego IP: każda 401");
+  const blocked = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip });
+  expect(blocked.status === 429 && /Za dużo prób/.test(blocked.data.error), "11. próba z tego IP: 429 (nawet z dobrym hasłem)");
+  const otherIp = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip: `${ip}9` });
+  expect(otherIp.status === 200, "inny IP nadal może wejść z dobrym hasłem");
+
+  // Zgadywanie z wielu IP naraz: obiekt pokoju blokuje po 20 błędnych hasłach.
+  for (let i = 0; i < 10; i++) await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" }, ip: `198.51.100.${i}` });
+  const locked = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip: "192.0.2.77" });
+  expect(locked.status === 429 && /błędnych haseł/.test(locked.data.error), "po 20 błędnych hasłach z różnych IP pokój chwilowo blokuje próby (429)");
 }
 
 // Pokój demo: jawne hasło, przykładowe karteczki, „Wyczyść demo”.

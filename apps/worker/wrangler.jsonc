@@ -7,6 +7,12 @@
   // Hasło pokoju demo jest celowo jawne (pokazane na stronie głównej i w README).
   // TOKEN_SECRET NIE trafia tutaj: lokalnie .dev.vars, po wdrożeniu `wrangler secret put TOKEN_SECRET`.
   "vars": { "DEMO_PASSWORD": "tablica-demo" },
+  // Limit prób: 10 na minutę na IP i pokój (wejście z hasłem i zakładanie pokoju).
+  // Liczony osobno w każdej lokalizacji Cloudflare; ścisły limit błędnych haseł
+  // na pokój pilnuje dodatkowo Durable Object.
+  "ratelimits": [
+    { "name": "AUTH_LIMITER", "namespace_id": "47101", "simple": { "limit": 10, "period": 60 } }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "Tablica", "class_name": "Tablica" }]
   },

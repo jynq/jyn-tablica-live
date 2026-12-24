@@ -10,14 +10,19 @@ export interface Env {
   TOKEN_SECRET?: string;
   /** Jawne hasło pokoju demo (vars w wrangler.jsonc). */
   DEMO_PASSWORD: string;
+  /** Workers Rate Limiting: 10 prób na minutę na klucz IP+pokój. */
+  AUTH_LIMITER: RateLimit;
 }
 
 const DEMO_ROOM = "demo";
 /** Nazwa pokoju: małe litery, cyfry i myślniki, 1–40 znaków. */
 const ROOM_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MIN_PASSWORD = 4;
+/** Ścisły limit w obiekcie pokoju: po tylu błędnych hasłach w oknie pokój chwilowo nie przyjmuje prób. */
+const MAX_FAILED = 20;
+const FAILED_WINDOW_MS = 10 * 60 * 1000;
 
-type JoinResult = "ok" | "wrong-password" | "no-room";
+type JoinResult = "ok" | "wrong-password" | "no-room" | "locked";
 
 /**
  * Jeden Durable Object = jeden pokój. YServer obsługuje protokół Yjs
@@ -86,8 +91,14 @@ export class Tablica extends YServer<Env> {
     return true;
   }
 
+  /** Błędne próby z ostatnich 10 minut (w pamięci obiektu; reset po jego uśpieniu jest akceptowalny). */
+  private failed: number[] = [];
+
   /** RPC: sprawdza hasło. Pokój demo zakłada się sam przy pierwszym wejściu. */
   async join(password: string): Promise<JoinResult> {
+    const now = Date.now();
+    this.failed = this.failed.filter((t) => now - t < FAILED_WINDOW_MS);
+    if (this.failed.length >= MAX_FAILED) return "locked";
     let row = this.roomRow();
     if (!row && this.name === DEMO_ROOM) {
       await this.storePassword(this.env.DEMO_PASSWORD);
@@ -96,7 +107,9 @@ export class Tablica extends YServer<Env> {
     }
     if (!row) return "no-room";
     const hash = await hashPassword(password, new Uint8Array(row.salt));
-    return equalBytes(hash, new Uint8Array(row.password_hash)) ? "ok" : "wrong-password";
+    if (equalBytes(hash, new Uint8Array(row.password_hash))) return "ok";
+    this.failed.push(now);
+    return "wrong-password";
   }
 
   /** RPC: przywraca pokój demo do stanu początkowego (zmiana trafia do wszystkich na żywo). */
@@ -119,6 +132,15 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
   }
 }
 
+const TOO_MANY = "Za dużo prób. Odczekaj minutę i spróbuj ponownie.";
+
+/** Klucz limitu: IP klienta (CF-Connecting-IP; lokalnie brak, więc „local”) + pokój. */
+async function rateLimited(env: Env, request: Request, scope: string): Promise<boolean> {
+  const ip = request.headers.get("cf-connecting-ip") ?? "local";
+  const { success } = await env.AUTH_LIMITER.limit({ key: `${scope}:${ip}` });
+  return !success;
+}
+
 const bearer = (request: Request) => request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? null;
 
 async function handleApi(request: Request, env: Env, url: URL, secret: string): Promise<Response> {
@@ -135,6 +157,7 @@ async function handleApi(request: Request, env: Env, url: URL, secret: string): 
     if (!ROOM_ID.test(name)) return json({ error: "Nazwa: małe litery, cyfry i myślniki (do 40 znaków)." }, 400);
     if (name === DEMO_ROOM) return json({ error: "Ta nazwa jest zarezerwowana dla pokoju demo." }, 409);
     if (password.length < MIN_PASSWORD) return json({ error: `Hasło musi mieć co najmniej ${MIN_PASSWORD} znaki.` }, 400);
+    if (await rateLimited(env, request, "create")) return json({ error: TOO_MANY }, 429);
     const stub = await getServerByName(env.Tablica, name);
     if (!(await stub.createRoom(password))) return json({ error: "Pokój o tej nazwie już istnieje. Dołącz do niego albo wybierz inną nazwę." }, 409);
     return json({ room: name, ...(await signToken(secret, name)) }, 201);
@@ -145,8 +168,10 @@ async function handleApi(request: Request, env: Env, url: URL, secret: string): 
   // POST /api/rooms/:id/join { password } — token na 24 h
   if (action === "join" && request.method === "POST") {
     const password = String((await readJson(request)).password ?? "");
+    if (await rateLimited(env, request, `join:${room}`)) return json({ error: TOO_MANY }, 429);
     const stub = await getServerByName(env.Tablica, room);
     const result = await stub.join(password);
+    if (result === "locked") return json({ error: "Za dużo błędnych haseł do tego pokoju. Spróbuj za kilka minut." }, 429);
     if (result === "no-room") return json({ error: "Nie ma takiego pokoju." }, 404);
     if (result === "wrong-password") return json({ error: "Złe hasło." }, 401);
     return json({ room, ...(await signToken(secret, room)) });
