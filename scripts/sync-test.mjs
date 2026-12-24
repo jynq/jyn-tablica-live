@@ -134,6 +134,7 @@ async function main() {
   await testNotes();
   await testMeeting();
   await testHistory();
+  if (LOCAL) await testAi();
   await testDemo();
   await testRateLimit();
 
@@ -306,6 +307,57 @@ async function testHistory() {
     expect(end?.text.toString() === text.toString(), "po kompaktowaniu odtworzenie do końca daje dokładnie żywy stan");
   }
   close(a);
+}
+
+// Grupowanie AI z atrapą (AI_MOCK=1 w .dev.vars): nie zużywa limitu Workers AI.
+async function testAi() {
+  console.log("\nGrupowanie AI (atrapa):");
+  const room = `${ROOM}-ai`;
+  const token = (await api("/api/rooms", { method: "POST", body: { name: room, password: PASSWORD } })).data.token;
+  const group = (t) => api(`/api/rooms/${room}/ai/group`, { method: "POST", token: t });
+
+  expect((await group(null)).status === 401, "bez tokenu: 401");
+  const a = client("A", room, token);
+  const b = client("B", room, token);
+  await Promise.all([synced(a), synced(b)]);
+  addNote(a.doc, { x: 40, y: 40, author: "A", text: "jedyna" });
+  await waitFor(() => listNotes(b.doc).length === 1, "B widzi pierwszą karteczkę");
+  const few = await group(token);
+  expect(few.status === 400, `za mało karteczek: 400 (${few.data.error})`);
+
+  const ids = ["Szybkie wdrożenia", "Dobra atmosfera", "Za dużo spotkań", "Brak testów", "   "].map((text, i) =>
+    addNote(a.doc, { x: 40 + i * 220, y: 300, author: "A", text }),
+  );
+  await waitFor(() => listNotes(b.doc).length === 6, "B widzi 6 karteczek");
+  await new Promise((r) => setTimeout(r, 200));
+  const res = await group(token);
+  const all = res.data.groups?.flatMap((g) => g.noteIds) ?? [];
+  expect(res.status === 200 && res.data.model === "mock" && res.data.groups.length === 2, "propozycja: 2 tematy z atrapy");
+  expect(all.length === 5 && new Set(all).size === 5 && !all.includes(ids[4]), "każda karteczka z tekstem dokładnie raz, pusta pominięta");
+  expect(listNotes(b.doc).every((n) => n.column === null) && b.doc.getArray("columns").length === 0, "sama propozycja nic nie zmienia na tablicy");
+
+  const undo = createUndoManager(a.doc);
+  M.applyGrouping(a.doc, res.data.groups, res.data.summary);
+  await waitFor(() => b.doc.getArray("columns").length === 2, "B widzi kolumny tematów");
+  const cols = M.listColumns(b.doc);
+  expect(cols.map((c) => c.title.toString()).join("|") === "Temat A|Temat B", "kolumny nazwane jak tematy");
+  const inA = listNotes(b.doc).filter((n) => n.column === cols[0].id).length;
+  expect(inA === res.data.groups[0].noteIds.length && M.getLayout(b.doc) === "retro", `karteczki w kolumnach (${inA} w „Temat A”), układ Retro`);
+  expect(M.toMarkdown(b.doc, room).includes("## Podsumowanie (AI)"), "podsumowanie trafia do eksportu Markdown");
+
+  undo.undo();
+  await waitFor(() => b.doc.getArray("columns").length === 0, "B widzi cofnięcie");
+  expect(M.getLayout(b.doc) === "free" && !M.getAiSummary(b.doc) && listNotes(b.doc).every((n) => n.column === null), "„Cofnij” przywraca poprzedni układ w całości");
+  undo.destroy();
+
+  // Limit na pokój: 5 na godzinę (jedno udane wywołanie już było; 401 i 400 nie liczą się do limitu).
+  const statuses = [];
+  for (let i = 0; i < 5; i++) statuses.push((await group(token)).status);
+  expect(statuses.join(",") === "200,200,200,200,429", `limit pokoju: ${statuses.join(",")}`);
+  const limited = await group(token);
+  expect(/na godzinę/.test(limited.data.error ?? ""), `czytelny komunikat: „${limited.data.error}”`);
+  close(a);
+  close(b);
 }
 
 // Limit prób: 10/min na IP+pokój (Rate Limiting binding) i 20 błędnych haseł / 10 min na pokój (Durable Object).

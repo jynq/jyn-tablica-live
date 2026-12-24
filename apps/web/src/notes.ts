@@ -76,9 +76,12 @@ export function deleteNote(doc: Y.Doc, id: string) {
   doc.transact(() => getNotes(doc).delete(id), LOCAL_ORIGIN);
 }
 
-/** Cofnij/ponów obejmuje tylko zmiany z LOCAL_ORIGIN, czyli nasze własne. */
+/**
+ * Cofnij/ponów obejmuje tylko zmiany z LOCAL_ORIGIN, czyli nasze własne:
+ * karteczki, kolumny i ustawienia tablicy (np. zastosowane grupowanie AI).
+ */
 export function createUndoManager(doc: Y.Doc) {
-  return new Y.UndoManager(getNotes(doc), {
+  return new Y.UndoManager([getNotes(doc), doc.getArray("columns"), doc.getMap("meta")], {
     trackedOrigins: new Set([LOCAL_ORIGIN]),
     captureTimeout: 500,
   });

@@ -79,6 +79,15 @@ scripts/     test synchronizacji dwóch klientów
 
 Przycisk **⏪ Odtwórz** pokazuje, jak powstawała tablica: suwak czasu, play/pauza i prędkość 1×/4×/16×. Podgląd jest tylko do odczytu i działa na osobnym `Y.Doc`, więc żywa tablica dalej się synchronizuje. Długie przerwy są skrócone do 1,5 s. Historia to połączone aktualizacje Yjs zapisywane w SQLite obiektu pokoju (`GET /api/rooms/:id/history`, tylko z tokenem pokoju). Powyżej 600 wierszy albo 4 MB najstarsza połowa łączy się w jedną migawkę.
 
+### Grupowanie przez AI
+
+Przycisk **✨ Pogrupuj** w pasku spotkania prosi Cloudflare Workers AI o podział karteczek na tematy i krótkie podsumowanie. Nie trzeba osobnego klucza API: model jest podpięty jako binding `AI` w tym samym Workerze (`wrangler.jsonc`, domyślnie `@cf/zai-org/glm-4.7-flash`, zmiana przez `AI_MODEL`). Wynik to tylko propozycja. **Zastosuj** układa karteczki w kolumny tematów jedną zmianą, którą **Cofnij** odwraca w całości, a **Odrzuć** nic nie zmienia. Podsumowanie trafia do eksportu Markdown.
+
+- Serwer sam czyta karteczki z dokumentu pokoju (`POST /api/rooms/:id/ai/group`, tylko z tokenem pokoju): maks. 100 karteczek, każda przycięta do 300 znaków.
+- Limity chronią darmowy przydział Workers AI (10 000 neuronów na dobę, reset o północy UTC): `AI_ROOM_LIMIT` = 5 wywołań na pokój na godzinę i `AI_DAILY_LIMIT` = 100 na całą apkę na dobę UTC, liczone w SQLite obiektów Durable Objects.
+- Zużycie: grupowanie ~12 karteczek to ok. 300–360 tokenów wejścia i 110–210 wyjścia, czyli ok. 10 neuronów. Duża tablica (100 długich karteczek) to szacunkowo do ~90 neuronów, więc nawet 100 takich wywołań mieści się w darmowym limicie.
+- `wrangler dev` też woła prawdziwy model na koncie. Dlatego `AI_MOCK=1` w `.dev.vars` włącza atrapę dla `test:sync`, a `node scripts/ai-try.mjs <nowy-pokój> retro|burza` (z `AI_MOCK=0`) robi ręczną próbę z prawdziwym modelem.
+
 ### Hasła i dostęp
 
 - Durable Object pokoju trzyma w SQLite (tabela `room`) tylko skrót hasła:

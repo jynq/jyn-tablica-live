@@ -3,6 +3,7 @@ import { YServer } from "y-partyserver";
 import * as Y from "yjs";
 import { equalBytes, hashPassword, signToken, verifyToken } from "./auth";
 import { seedDemo } from "./demo";
+import { groupWithAi, MAX_NOTES, mockGrouping, prepareNotes, type AiBinding, type AiNote } from "./ai";
 
 export interface Env {
   Tablica: DurableObjectNamespace<Tablica>;
@@ -12,6 +13,16 @@ export interface Env {
   DEMO_PASSWORD: string;
   /** Workers Rate Limiting: 10 prób na minutę na klucz IP+pokój. */
   AUTH_LIMITER: RateLimit;
+  /** Workers AI (grupowanie karteczek). Brak bindingu = funkcja wyłączona. */
+  AI?: AiBinding;
+  /** Model tekstowy Workers AI. */
+  AI_MODEL: string;
+  /** "1" = atrapa zamiast prawdziwego modelu (testy; nie zużywa limitu konta). */
+  AI_MOCK?: string;
+  /** Wywołania na pokój na godzinę. */
+  AI_ROOM_LIMIT: string;
+  /** Wywołania na dzień (UTC) dla całej apki — pilnuje darmowego przydziału 10 000 neuronów. */
+  AI_DAILY_LIMIT: string;
 }
 
 const DEMO_ROOM = "demo";
@@ -32,6 +43,11 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 const FAILED_WINDOW_MS = 10 * 60 * 1000;
+/** Obiekt, w którym liczymy dzienne wywołania AI całej apki (nazwa poza wzorcem pokoi, więc się nie zderzy). */
+const AI_QUOTA_OBJECT = "~ai-quota";
+const HOUR_MS = 60 * 60 * 1000;
+
+type SlotResult = { ok: true; left: number } | { ok: false; retryAfterMs: number };
 
 type JoinResult = "ok" | "wrong-password" | "no-room" | "locked";
 
@@ -54,6 +70,7 @@ export class Tablica extends YServer<Env> {
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS history (seq INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, kind TEXT NOT NULL, data BLOB NOT NULL)",
     );
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS ai_calls (ts INTEGER NOT NULL)");
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS room (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL, password_hash BLOB NOT NULL, salt BLOB NOT NULL, created_at INTEGER NOT NULL)",
     );
@@ -185,6 +202,32 @@ export class Tablica extends YServer<Env> {
     return "wrong-password";
   }
 
+  /** RPC: teksty karteczek do grupowania (czytane z dokumentu pokoju, nie od klienta). */
+  async noteTexts(): Promise<AiNote[]> {
+    const notes = this.document.getMap<Y.Map<unknown>>("notes");
+    return [...notes.entries()]
+      .map(([id, m]) => ({ id, text: m.get("text") instanceof Y.Text ? (m.get("text") as Y.Text).toString() : "" }))
+      .filter((n) => n.text.trim().length > 0);
+  }
+
+  /**
+   * RPC: zajmuje miejsce w limicie wywołań AI. `windowStart` to początek okna
+   * (godzina wstecz dla pokoju, północ UTC dla limitu dziennego).
+   */
+  async takeAiSlot(limit: number, windowStart: number, windowEnd: number): Promise<SlotResult> {
+    this.ensureTables();
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM ai_calls WHERE ts < ?", now - 2 * 24 * HOUR_MS);
+    const rows = this.ctx.storage.sql.exec<{ ts: number }>("SELECT ts FROM ai_calls WHERE ts >= ? ORDER BY ts", windowStart).toArray();
+    if (rows.length >= limit) {
+      // Dla okna przesuwnego miejsce zwalnia się, gdy najstarsze wywołanie z niego wypadnie.
+      const retry = windowEnd > 0 ? windowEnd - now : rows[rows.length - limit].ts + HOUR_MS - now;
+      return { ok: false, retryAfterMs: Math.max(1000, retry) };
+    }
+    this.ctx.storage.sql.exec("INSERT INTO ai_calls (ts) VALUES (?)", now);
+    return { ok: true, left: limit - rows.length - 1 };
+  }
+
   /** RPC: przywraca pokój demo do stanu początkowego (zmiana trafia do wszystkich na żywo). */
   async resetDemo(): Promise<boolean> {
     if (this.name !== DEMO_ROOM) return false;
@@ -260,6 +303,41 @@ async function handleApi(request: Request, env: Env, url: URL, secret: string): 
     if (!(await verifyToken(secret, bearer(request), room))) return json({ error: "Najpierw wejdź do pokoju." }, 401);
     const stub = await getServerByName(env.Tablica, room);
     return json({ room, rows: await stub.history() });
+  }
+
+  // POST /api/rooms/:id/ai/group — propozycja grupowania karteczek przez AI (nic nie zmienia na tablicy)
+  if (action === "ai" && parts[4] === "group" && request.method === "POST") {
+    if (!(await verifyToken(secret, bearer(request), room))) return json({ error: "Najpierw wejdź do pokoju." }, 401);
+    const mock = env.AI_MOCK === "1";
+    if (!mock && !env.AI) return json({ error: "Grupowanie AI nie jest tu włączone." }, 503);
+    const stub = await getServerByName(env.Tablica, room);
+    const all = await stub.noteTexts();
+    if (all.length > MAX_NOTES) return json({ error: `Za dużo karteczek do grupowania (${all.length}, limit ${MAX_NOTES}).` }, 400);
+    const notes = prepareNotes(all);
+    if (notes.length < 2) return json({ error: "Do grupowania potrzeba co najmniej 2 karteczek z tekstem." }, 400);
+
+    const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60000));
+    const roomSlot = await stub.takeAiSlot(Number(env.AI_ROOM_LIMIT) || 5, Date.now() - HOUR_MS, 0);
+    if (!roomSlot.ok) {
+      return json({ error: `Limit grupowania w tym pokoju: ${env.AI_ROOM_LIMIT} na godzinę. Spróbuj za ${minutes(roomSlot.retryAfterMs)} min.` }, 429);
+    }
+    if (mock) return json({ ...mockGrouping(notes), roomLeft: roomSlot.left });
+
+    const day = new Date();
+    day.setUTCHours(0, 0, 0, 0);
+    const quota = await getServerByName(env.Tablica, AI_QUOTA_OBJECT);
+    const daySlot = await quota.takeAiSlot(Number(env.AI_DAILY_LIMIT) || 60, day.getTime(), day.getTime() + 24 * HOUR_MS);
+    if (!daySlot.ok) {
+      return json({ error: `Dzienny limit AI dla całej tablicy się wyczerpał. Wróci za ${Math.ceil(daySlot.retryAfterMs / HOUR_MS)} h (o północy UTC).` }, 429);
+    }
+    try {
+      const result = await groupWithAi(env.AI!, env.AI_MODEL, notes);
+      if (!result) return json({ error: "Model zwrócił niepoprawną odpowiedź. Spróbuj jeszcze raz." }, 502);
+      return json({ ...result, roomLeft: roomSlot.left });
+    } catch (e) {
+      console.error("Workers AI:", e instanceof Error ? e.message : e);
+      return json({ error: "AI jest teraz niedostępne albo darmowy limit konta na dziś się skończył. Spróbuj później." }, 503);
+    }
   }
 
   // POST /api/rooms/demo/reset — „Wyczyść demo”, tylko z ważnym tokenem do demo

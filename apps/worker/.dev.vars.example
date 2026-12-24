@@ -1,2 +1,5 @@
 # Skopiuj do .dev.vars i wstaw losowy sekret, np.: openssl rand -hex 32
 TOKEN_SECRET=zmien-mnie
+
+# Atrapa AI zamiast prawdziwego modelu (testy). Usuń albo ustaw 0, żeby lokalnie wołać Workers AI.
+AI_MOCK=1

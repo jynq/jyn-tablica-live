@@ -266,6 +266,8 @@ const mdLine = (n: ExportNote) => {
 export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string {
   const notes = exportNotes(doc).sort((a, b) => b.votes - a.votes || a.y - b.y || a.x - b.x);
   const out = [`# Tablica „${room}” — ${date.toLocaleDateString("pl-PL")}`, ""];
+  const summary = getAiSummary(doc);
+  if (summary) out.push("## Podsumowanie (AI)", "", summary, "");
   if (getLayout(doc) === "retro") {
     const cols = listColumns(doc);
     for (const col of cols) {
@@ -279,4 +281,57 @@ export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string 
     out.push(...(notes.length ? notes.map(mdLine) : ["_brak karteczek_"]), "");
   }
   return out.join("\n");
+}
+
+// --- Grupowanie przez AI ---
+
+export type AiGroup = { title: string; noteIds: string[] };
+const GROUP_COLORS = ["#eef7ee", "#fdeeee", "#eef3fd", "#fdf6e3", "#f3eefd", "#eefaf9", "#fbeef6", "#f2f2ee"];
+
+export const getAiSummary = (doc: Y.Doc) => (meta(doc).get("aiSummary") as string | undefined) ?? "";
+
+export function clearAiSummary(doc: Y.Doc) {
+  doc.transact(() => meta(doc).delete("aiSummary"), LOCAL_ORIGIN);
+}
+
+/**
+ * Stosuje propozycję AI: układ Retro z kolumną na każdy temat, karteczki
+ * ułożone w swoich kolumnach, podsumowanie w meta (trafia do eksportu).
+ * Jedna transakcja z LOCAL_ORIGIN, więc „Cofnij” przywraca poprzedni stan.
+ * Karteczki usunięte w międzyczasie są pomijane, a nowe zostają na swoim miejscu.
+ */
+export function applyGrouping(doc: Y.Doc, groups: AiGroup[], summary: string) {
+  const notes = notesMap(doc);
+  doc.transact(() => {
+    meta(doc).set("layout", "retro");
+    const cols = columnsArr(doc);
+    cols.delete(0, cols.length);
+    const live = groups
+      .map((g) => ({ title: g.title, ids: g.noteIds.filter((id) => notes.has(id)) }))
+      .filter((g) => g.ids.length);
+    cols.push(
+      live.map((g, i) => {
+        const m = new Y.Map<unknown>();
+        m.set("id", crypto.randomUUID());
+        m.set("title", new Y.Text(g.title));
+        m.set("color", GROUP_COLORS[i % GROUP_COLORS.length]);
+        return m;
+      }),
+    );
+    const rects = listColumns(doc);
+    live.forEach((g, i) => {
+      const col = rects[i];
+      g.ids.forEach((id, j) => {
+        const m = notes.get(id)!;
+        m.set("column", col.id);
+        m.set("x", columnNoteX(col));
+        m.set("y", col.y + COL_HEADER + 8 + j * NOTE_STEP_Y);
+      });
+    });
+    // Karteczki spoza propozycji (np. dodane w trakcie) odpinamy od usuniętych kolumn.
+    const grouped = new Set(live.flatMap((g) => g.ids));
+    for (const [id, m] of notes.entries()) if (!grouped.has(id) && m.get("column")) m.set("column", null);
+    if (summary.trim()) meta(doc).set("aiSummary", summary.trim());
+    else meta(doc).delete("aiSummary");
+  }, LOCAL_ORIGIN);
 }

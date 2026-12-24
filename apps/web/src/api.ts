@@ -62,3 +62,10 @@ export async function fetchHistory(room: string, token: string): Promise<import(
   const data = await call(`/api/rooms/${room}/history`, { method: "GET", headers: { authorization: `Bearer ${token}` } });
   return (data.rows as import("./history").HistoryRow[]) ?? [];
 }
+
+export type AiProposal = { groups: { title: string; noteIds: string[] }[]; summary: string; model: string; roomLeft?: number };
+
+/** Propozycja grupowania od AI (serwer sam czyta karteczki z pokoju). */
+export async function aiGroup(room: string, token: string): Promise<AiProposal> {
+  return (await call(`/api/rooms/${room}/ai/group`, { method: "POST", headers: { authorization: `Bearer ${token}` } })) as unknown as AiProposal;
+}

@@ -3,10 +3,11 @@ import type * as Y from "yjs";
 import { clearVotes, getLayout, isVoting, myVotes, setLayout, setVoting, sortByVotes, voteCounts, votesPerPerson, type Layout } from "./meeting";
 import { copyMarkdown, downloadMarkdown, downloadPng } from "./exportBoard";
 import { Timer } from "./Timer";
+import { AiGroup } from "./AiGroup";
 import { useYValue } from "./useY";
 
 /** Pasek trybu spotkania: układ, głosowanie kropkami, minutnik i eksport. */
-export function MeetingBar({ doc, room, participant }: { doc: Y.Doc; room: string; participant: string }) {
+export function MeetingBar({ doc, room, participant, token }: { doc: Y.Doc; room: string; participant: string; token: string }) {
   const s = useYValue([doc.getMap("meta"), doc.getMap("votes"), doc.getMap("notes")], () => ({
     layout: getLayout(doc),
     voting: isVoting(doc),
@@ -26,7 +27,7 @@ export function MeetingBar({ doc, room, participant }: { doc: Y.Doc; room: strin
         Układ
         <select value={s.layout} onChange={(e) => setLayout(doc, e.target.value as Layout)} data-testid="layout">
           <option value="free">Wolna tablica</option>
-          <option value="retro">Retro: Dobrze / Źle / Do zrobienia</option>
+          <option value="retro">Kolumny (Retro)</option>
         </select>
       </label>
 
@@ -55,6 +56,8 @@ export function MeetingBar({ doc, room, participant }: { doc: Y.Doc; room: strin
       </div>
 
       <Timer doc={doc} />
+
+      <AiGroup doc={doc} room={room} token={token} />
 
       <div className="export">
         <span>Eksport:</span>

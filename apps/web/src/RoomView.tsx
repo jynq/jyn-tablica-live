@@ -204,7 +204,7 @@ export function Room({ room, token, onExpired }: Props) {
           Dwuklik dodaje karteczkę · klawisze 1–6 to reakcje
         </span>
       </div>
-      <MeetingBar doc={doc} room={room} participant={participant} />
+      <MeetingBar doc={doc} room={room} participant={participant} token={token} />
       <div className="viewport">
         <Board
           ref={boardRef}
