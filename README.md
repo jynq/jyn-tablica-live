@@ -4,6 +4,8 @@ Wspólna tablica edytowana na żywo przez kilka osób naraz. Otwierasz tę samą
 stronę w dwóch kartach (albo na dwóch komputerach) i widzisz, jak tekst
 synchronizuje się w czasie rzeczywistym.
 
+**Na żywo: https://jyn-tablica-live.f87-lukasz.workers.dev**
+
 **Pokój demo jest otwarty dla każdego: hasło `tablica-demo`.** Strona główna
 pokazuje je obok przycisku „Wejdź”.
 
@@ -151,6 +153,29 @@ Sprawdzenie samego stanu pokoju, na przykład po restarcie `npm run dev`:
 ```bash
 ROOM=moj-pokoj PASSWORD=haslo CHECK="oczekiwany tekst" npm run test:sync
 ```
+
+Test na publicznym adresie (https/wss wybierają się same):
+
+```bash
+HOST=jyn-tablica-live.f87-lukasz.workers.dev npm run test:sync
+```
+
+Tam IP ustawia sieć Cloudflare, więc test limitu sprawdza tylko, że 429
+w ogóle się pojawia; testy z udawanymi IP działają lokalnie. Każdy przebieg
+zakłada pokoje `test-…` i resetuje demo.
+
+## Wdrożenie na Cloudflare
+
+Całość działa jako jeden Worker: klient z `apps/web/dist` przez Workers Static
+Assets, a `/api/*`, `/parties/*` i `/health` obsługuje kod Workera.
+
+```bash
+cd apps/worker && npx wrangler login     # raz, logowanie w przeglądarce
+npx wrangler secret put TOKEN_SECRET      # raz, losowy sekret (np. openssl rand -hex 32)
+cd ../.. && npm run deploy                # build klienta + wrangler deploy
+```
+
+`DEMO_PASSWORD` i limit prób są w `apps/worker/wrangler.jsonc`.
 
 ## Inne polecenia
 

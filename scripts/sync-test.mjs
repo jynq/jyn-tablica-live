@@ -16,6 +16,10 @@ import * as Y from "yjs";
 import { addNote, createUndoManager, deleteNote, listNotes, moveNote, setNoteColor, LOCAL_ORIGIN } from "../apps/web/src/notes.ts";
 
 const HOST = process.env.HOST ?? "localhost:5317";
+// Lokalnie http/ws, na publicznym adresie https/wss (np. HOST=jyn-tablica-live.….workers.dev).
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(HOST);
+const HTTP = LOCAL ? "http" : "https";
+const WS = LOCAL ? "ws" : "wss";
 const ROOM = process.env.ROOM ?? `test-${Date.now()}`;
 const PASSWORD = process.env.PASSWORD ?? "test-haslo-123";
 const DEMO_PASSWORD = "tablica-demo";
@@ -23,7 +27,7 @@ const TIMEOUT = 10_000;
 let TOKEN = null;
 
 async function api(path, { method = "GET", body, token, ip } = {}) {
-  const res = await fetch(`http://${HOST}${path}`, {
+  const res = await fetch(`${HTTP}://${HOST}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
@@ -38,7 +42,7 @@ async function api(path, { method = "GET", body, token, ip } = {}) {
 
 /** Surowy WebSocket: "open" gdy serwer wpuścił, "rejected" gdy odrzucił. */
 function rawConnect(room, token) {
-  const url = `ws://${HOST}/parties/tablica/${room}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+  const url = `${WS}://${HOST}/parties/tablica/${room}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   return new Promise((resolve) => {
     const ws = new WebSocket(url);
     const t = setTimeout(() => { ws.close(); resolve("timeout"); }, 5000);
@@ -173,6 +177,17 @@ async function testRateLimit() {
   const room = `${ROOM}-limit`;
   const created = await api("/api/rooms", { method: "POST", body: { name: room, password: PASSWORD } });
   if (created.status !== 201) throw new Error(`nie udało się założyć pokoju do testu limitu: ${created.status}`);
+
+  if (!LOCAL) {
+    // Na Cloudflare IP ustawia sieć (nie da się go udawać), a limit jest przybliżony
+    // (liczniki per lokalizacja, ewentualnie spójne), więc sprawdzamy tylko, że 429 w ogóle się pojawia.
+    const statuses = [];
+    for (let i = 0; i < 15; i++) statuses.push((await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" } })).status);
+    expect(statuses.slice(0, 5).every((s) => s === 401), "pierwsze próby ze złym hasłem: 401");
+    expect(statuses.includes(429), `limit zadziałał: 429 po ${statuses.indexOf(429) + 1}. próbie (Cloudflare liczy w przybliżeniu)`);
+    ok("testy z udawanymi IP pominięte na publicznym adresie");
+    return;
+  }
 
   const ip = `203.0.113.${Date.now() % 250}`;
   const statuses = [];
