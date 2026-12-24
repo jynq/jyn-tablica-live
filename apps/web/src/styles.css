@@ -19,3 +19,38 @@ h1 { margin: 0; font-size: 1.6rem; }
   border: 1px solid #d0d0c8; border-radius: 8px; background: #fff; resize: vertical;
 }
 .board:focus { outline: 2px solid #4a7dff; outline-offset: 1px; }
+
+/* --- obecność, kursory, reakcje --- */
+.app { max-width: none; }
+header { align-items: center; }
+.presence-bar { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.reaction-bar { display: flex; gap: 2px; background: #fff; border: 1px solid #d0d0c8; border-radius: 999px; padding: 2px 6px; }
+.reaction-bar button { border: 0; background: none; font-size: 1.15rem; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
+.reaction-bar button:hover { background: #f0f0ea; transform: scale(1.15); }
+.avatars { display: flex; align-items: center; }
+.avatar {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  color: #fff; font-size: 0.75rem; font-weight: 600; border: 2px solid #f5f5f2; margin-left: -6px;
+}
+.avatar-me { outline: 2px solid #1d1d1f; outline-offset: -2px; }
+.avatar-button { border: 0; background: none; padding: 0; cursor: pointer; margin-left: 4px; }
+.viewport { position: relative; overflow: auto; height: calc(100vh - 140px); border: 1px solid #d0d0c8; border-radius: 10px; background: #fff; }
+.board-area {
+  position: relative; width: 2400px; height: 1600px;
+  background-image: radial-gradient(#d9d9d2 1px, transparent 1px); background-size: 24px 24px;
+}
+.board-area > .board { position: absolute; left: 40px; top: 40px; width: 600px; min-height: 360px; }
+.cursor { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 50; will-change: transform; }
+.cursor-label {
+  position: absolute; left: 14px; top: 18px; white-space: nowrap; color: #fff; font-size: 0.75rem;
+  padding: 2px 6px; border-radius: 6px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+.flying-emoji {
+  position: absolute; pointer-events: none; z-index: 60; font-size: 2rem; translate: -50% -50%;
+  animation: fly 1.5s ease-out forwards;
+}
+@keyframes fly {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  15% { transform: translateY(-10px) scale(1.2); opacity: 1; }
+  100% { transform: translateY(-110px) scale(1); opacity: 0; }
+}
