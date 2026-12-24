@@ -1,179 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import useYProvider from "y-partyserver/react";
-import * as Y from "yjs";
+import { useCallback, useState } from "react";
+import { clearSession, getSession } from "./api";
+import { Home, JoinRoom } from "./Home";
+import { Room } from "./RoomView";
 import { roomFromPath } from "./room";
-import { Board } from "./Board";
-import { addNote, createUndoManager, NOTE_WIDTH } from "./notes";
-import { loadUser, saveUser, type User } from "./identity";
-import { REACTIONS, setPresence, throttle, usePeers, type Point, type Reaction } from "./presence";
-import { Cursors } from "./Cursors";
-import { FlyingReactions, useFlyingReactions } from "./Reactions";
-import { PresenceBar } from "./PresenceBar";
 
-const CURSOR_INTERVAL_MS = 50;
-
+/** Strona główna pod "/", pokój pod /r/:id — do pokoju tylko z ważnym tokenem. */
 export function App() {
-  const room = useMemo(() => roomFromPath(window.location.pathname), []);
-  const doc = useMemo(() => new Y.Doc(), []);
-  const provider = useYProvider({ party: "tablica", room, doc });
-  const awareness = provider.awareness;
-  const [status, setStatus] = useState<string>("connecting");
-  const [me, setMe] = useState<User>(loadUser);
-  const [ownReaction, setOwnReaction] = useState<Reaction | null>(null);
-  const boardRef = useRef<HTMLDivElement>(null);
-  const lastPoint = useRef<Point | null>(null);
-  const peers = usePeers(awareness);
-  const flying = useFlyingReactions(peers, ownReaction);
+  const room = roomFromPath(window.location.pathname);
+  const [session, setSession] = useState(() => (room ? getSession(room) : null));
+  const [notice, setNotice] = useState<string | undefined>();
 
-  useEffect(() => {
-    const onStatus = (e: { status: string }) => setStatus(e.status);
-    provider.on("status", onStatus);
-    return () => provider.off("status", onStatus);
-  }, [provider]);
+  const onExpired = useCallback(() => {
+    if (!room) return;
+    clearSession(room);
+    setNotice("Sesja wygasła albo hasło się zmieniło. Wpisz hasło ponownie.");
+    setSession(null);
+  }, [room]);
 
-  useEffect(() => {
-    setPresence(awareness, { user: me, cursor: null, reaction: null, drag: null, editing: null });
-  }, [awareness, me]);
-
-  // Przy zamknięciu karty od razu kasujemy swój stan, żeby kursor znikł u innych.
-  useEffect(() => {
-    const bye = () => awareness.setLocalState(null);
-    window.addEventListener("pagehide", bye);
-    return () => window.removeEventListener("pagehide", bye);
-  }, [awareness]);
-
-  const sendCursor = useMemo(
-    () => throttle((cursor: Point | null) => setPresence(awareness, { cursor }), CURSOR_INTERVAL_MS),
-    [awareness],
-  );
-
-  // UndoManager tworzymy w efekcie (a nie w useMemo), bo StrictMode
-  // odpala cleanup między dwoma montowaniami i zniszczyłby współdzieloną instancję.
-  const [undo, setUndo] = useState<Y.UndoManager | null>(null);
-  const [history, setHistory] = useState({ canUndo: false, canRedo: false });
-  useEffect(() => {
-    const u = createUndoManager(doc);
-    const update = () => setHistory({ canUndo: u.canUndo(), canRedo: u.canRedo() });
-    u.on("stack-item-added", update);
-    u.on("stack-item-popped", update);
-    u.on("stack-cleared", update);
-    setUndo(u);
-    update();
-    return () => u.destroy();
-  }, [doc]);
-
-  // Cmd/Ctrl+Z i Cmd/Ctrl+Shift+Z (oraz Ctrl+Y) cofają tylko nasze zmiany — także w polu karteczki.
-  useEffect(() => {
-    if (!undo) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "z" && !e.shiftKey) undo.undo();
-      else if ((key === "z" && e.shiftKey) || key === "y") undo.redo();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [undo]);
-
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const addAtCenter = () => {
-    const vp = boardRef.current!.parentElement!;
-    const jitter = () => Math.round((Math.random() - 0.5) * 60);
-    const id = addNote(doc, {
-      x: vp.scrollLeft + vp.clientWidth / 2 - NOTE_WIDTH / 2 + jitter(),
-      y: vp.scrollTop + vp.clientHeight / 2 - 80 + jitter(),
-      author: me.name,
-    });
-    setFocusId(id);
-  };
-
-  const toBoard = (e: PointerEvent | MouseEvent): Point => {
-    const rect = boardRef.current!.getBoundingClientRect();
-    return { x: Math.round(e.clientX - rect.left), y: Math.round(e.clientY - rect.top) };
-  };
-
-  const onPointerMove = (e: PointerEvent) => {
-    const p = toBoard(e);
-    lastPoint.current = p;
-    sendCursor(p);
-  };
-  const onPointerLeave = () => {
-    lastPoint.current = null;
-    sendCursor(null);
-  };
-
-  const react = useCallback(
-    (emoji: string) => {
-      const board = boardRef.current!;
-      const at = lastPoint.current ?? {
-        x: Math.round(board.parentElement!.scrollLeft + board.parentElement!.clientWidth / 2),
-        y: Math.round(board.parentElement!.scrollTop + board.parentElement!.clientHeight / 2),
-      };
-      const reaction = { id: `${awareness.clientID}-${Date.now()}`, emoji, x: at.x, y: at.y };
-      setOwnReaction(reaction);
-      setPresence(awareness, { reaction });
-    },
-    [awareness],
-  );
-
-  // Klawisze 1–6 wysyłają reakcję, o ile nie piszemy w polu tekstowym.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("textarea, input, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
-      const i = Number(e.key) - 1;
-      if (i >= 0 && i < REACTIONS.length) react(REACTIONS[i]);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [react]);
-
-  const rename = () => {
-    const name = window.prompt("Jak mają Cię widzieć inni?", me.name)?.trim();
-    if (name) {
-      const next = { ...me, name: name.slice(0, 24) };
-      saveUser(next);
-      setMe(next);
-    }
-  };
-
-  return (
-    <main className="app">
-      <header>
-        <h1>Tablica Live</h1>
-        <span className="room">pokój: <code>{room}</code></span>
-        <span className={`status status-${status}`} data-testid="status">
-          {status === "connected" ? "połączono" : status === "connecting" ? "łączenie…" : "rozłączono"}
-        </span>
-        <PresenceBar me={me} peers={peers} onReact={react} onRename={rename} />
-      </header>
-      <div className="toolbar">
-        <button type="button" className="primary" onClick={addAtCenter} data-testid="add-note">+ Karteczka</button>
-        <button type="button" onClick={() => undo?.undo()} disabled={!history.canUndo} title="Cofnij swoją zmianę (⌘Z / Ctrl+Z)">↶ Cofnij</button>
-        <button type="button" onClick={() => undo?.redo()} disabled={!history.canRedo} title="Ponów (⇧⌘Z / Ctrl+Y)">↷ Ponów</button>
-        <span className="hint">
-          Dwuklik dodaje karteczkę, przeciągasz za pasek u góry. Klawisze 1–6 wysyłają reakcję. Otwórz drugą kartę i zobacz synchronizację.
-        </span>
-      </div>
-      <div className="viewport">
-        <Board
-          ref={boardRef}
-          doc={doc}
-          awareness={awareness}
-          peers={peers}
-          author={me.name}
-          toBoard={toBoard}
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          focusId={focusId}
-          onAdded={setFocusId}
-        >
-          <FlyingReactions items={flying} />
-          <Cursors peers={peers} />
-        </Board>
-      </div>
-    </main>
-  );
+  if (!room) return <Home />;
+  if (!session) return <JoinRoom room={room} notice={notice} onJoined={() => setSession(getSession(room))} />;
+  return <Room key={session.token} room={room} token={session.token} onExpired={onExpired} />;
 }
