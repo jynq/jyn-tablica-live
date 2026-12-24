@@ -3,9 +3,13 @@
 // zmiana z A dociera do B i odwrotnie, a po rozłączeniu wszystkich i ponownym
 // połączeniu świeżego klienta stan jest zachowany (zapis do SQLite w DO).
 //
+// Każdy przebieg zakłada nowy pokój z hasłem (POST /api/rooms) i łączy się
+// tokenem; najpierw sprawdza, że bez tokenu / ze złym hasłem nie da się wejść.
+//
 // Użycie: npm run dev (w innym terminalu), potem npm run test:sync
-//   HOST=localhost:5317 ROOM=moj-pokoj npm run test:sync
-//   CHECK="oczekiwany tekst" — tylko sprawdza stan pokoju (np. po restarcie dev)
+//   HOST=localhost:5317 npm run test:sync
+//   ROOM=moj-pokoj PASSWORD=haslo CHECK="oczekiwany tekst" npm run test:sync
+//     — tylko sprawdza stan istniejącego pokoju (np. po restarcie dev)
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
 // Ten sam moduł, którego używa aplikacja (Node uruchamia .ts bez kompilacji).
@@ -13,13 +17,38 @@ import { addNote, createUndoManager, deleteNote, listNotes, moveNote, setNoteCol
 
 const HOST = process.env.HOST ?? "localhost:5317";
 const ROOM = process.env.ROOM ?? `test-${Date.now()}`;
+const PASSWORD = process.env.PASSWORD ?? "test-haslo-123";
+const DEMO_PASSWORD = "tablica-demo";
 const TIMEOUT = 10_000;
+let TOKEN = null;
 
-function client(name) {
+async function api(path, { method = "GET", body, token } = {}) {
+  const res = await fetch(`http://${HOST}${path}`, {
+    method,
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+/** Surowy WebSocket: "open" gdy serwer wpuścił, "rejected" gdy odrzucił. */
+function rawConnect(room, token) {
+  const url = `ws://${HOST}/parties/tablica/${room}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+  return new Promise((resolve) => {
+    const ws = new WebSocket(url);
+    const t = setTimeout(() => { ws.close(); resolve("timeout"); }, 5000);
+    ws.onopen = () => { clearTimeout(t); ws.close(); resolve("open"); };
+    ws.onerror = () => { clearTimeout(t); resolve("rejected"); };
+    ws.onclose = () => { clearTimeout(t); resolve("rejected"); };
+  });
+}
+
+function client(name, room = ROOM, token = TOKEN) {
   const doc = new Y.Doc();
-  const provider = new YProvider(HOST, ROOM, doc, {
+  const provider = new YProvider(HOST, room, doc, {
     party: "tablica",
     disableBc: true, // bez BroadcastChannel — tylko przez serwer
+    params: { token },
   });
   return { name, doc, text: doc.getText("notatka"), provider };
 }
@@ -44,6 +73,9 @@ async function main() {
   console.log(`Pokój: ${ROOM} @ ${HOST}`);
 
   if (process.env.CHECK !== undefined) {
+    const join = await api(`/api/rooms/${ROOM}/join`, { method: "POST", body: { password: PASSWORD } });
+    if (join.status !== 200) throw new Error(`wejście do pokoju: ${join.status} ${JSON.stringify(join.data)}`);
+    TOKEN = join.data.token;
     const c = client("C");
     await synced(c);
     const got = c.text.toString();
@@ -53,6 +85,9 @@ async function main() {
     return;
   }
 
+  await testAccess();
+
+  console.log("\nTekst (Y.Text):");
   const a = client("A");
   const b = client("B");
   await Promise.all([synced(a), synced(b)]);
@@ -86,8 +121,66 @@ async function main() {
 
   await testAwareness();
   await testNotes();
+  await testDemo();
 
   console.log(`\nWSZYSTKO OK (pokój ${ROOM}, tekst ${JSON.stringify(expected)})`);
+}
+
+function expect(cond, msg) {
+  if (!cond) throw new Error(msg);
+  ok(msg);
+}
+
+// Dostęp z hasłem: pokój, token HMAC i odrzucanie WebSocketa w Workerze.
+async function testAccess() {
+  console.log("Dostęp z hasłem:");
+  const created = await api("/api/rooms", { method: "POST", body: { name: ROOM, password: PASSWORD } });
+  expect(created.status === 201 && typeof created.data.token === "string", "nowy pokój z hasłem zwraca token");
+  const again = await api("/api/rooms", { method: "POST", body: { name: ROOM, password: "inne-haslo" } });
+  expect(again.status === 409, "drugi pokój o tej samej nazwie jest odrzucany (409)");
+
+  const wrong = await api(`/api/rooms/${ROOM}/join`, { method: "POST", body: { password: "zle-haslo" } });
+  expect(wrong.status === 401 && !wrong.data.token, "złe hasło: 401 i brak tokenu");
+  const missing = await api(`/api/rooms/nie-ma-takiego-${Date.now()}/join`, { method: "POST", body: { password: "x" } });
+  expect(missing.status === 404, "nieistniejący pokój: 404");
+  const good = await api(`/api/rooms/${ROOM}/join`, { method: "POST", body: { password: PASSWORD } });
+  expect(good.status === 200 && good.data.expiresAt - Date.now() > 23 * 3600_000, "dobre hasło: token ważny 24 h");
+  TOKEN = good.data.token;
+
+  expect((await rawConnect(ROOM, null)) === "rejected", "WebSocket bez tokenu odrzucony");
+  expect((await rawConnect(ROOM, "abc.def")) === "rejected", "WebSocket ze sfałszowanym tokenem odrzucony");
+  const [payload, sig] = TOKEN.split(".");
+  const tampered = Buffer.from(JSON.stringify({ r: ROOM, exp: Date.now() + 365 * 86400_000 })).toString("base64url");
+  expect((await rawConnect(ROOM, `${tampered}.${sig}`)) === "rejected", "WebSocket z podmienionym czasem ważności odrzucony");
+  const other = await api("/api/rooms/demo/join", { method: "POST", body: { password: DEMO_PASSWORD } });
+  expect((await rawConnect(ROOM, other.data.token)) === "rejected", "token do innego pokoju (demo) odrzucony");
+  expect((await rawConnect(ROOM, `${payload}.${sig}`)) === "open", "WebSocket z poprawnym tokenem wpuszczony");
+
+  const session = await api(`/api/rooms/${ROOM}/session`, { token: TOKEN });
+  expect(session.status === 200, "sprawdzenie sesji z tokenem: 200");
+  expect((await api(`/api/rooms/${ROOM}/session`)).status === 401, "sprawdzenie sesji bez tokenu: 401");
+}
+
+// Pokój demo: jawne hasło, przykładowe karteczki, „Wyczyść demo”.
+async function testDemo() {
+  console.log("\nPokój demo:");
+  const join = await api("/api/rooms/demo/join", { method: "POST", body: { password: DEMO_PASSWORD } });
+  expect(join.status === 200, "wejście do demo z hasłem tablica-demo");
+  const bad = await api("/api/rooms/demo/join", { method: "POST", body: { password: "zle" } });
+  expect(bad.status === 401, "demo ze złym hasłem: 401");
+  const taken = await api("/api/rooms", { method: "POST", body: { name: "demo", password: "przejmuje" } });
+  expect(taken.status === 409, "nie da się założyć własnego pokoju „demo”");
+
+  const d = client("D", "demo", join.data.token);
+  await synced(d);
+  addNote(d.doc, { x: 900, y: 900, author: "Test", text: "Tymczasowa" });
+  await waitFor(() => listNotes(d.doc).some((n) => n.text.toString() === "Tymczasowa"), "dodana karteczka w demo");
+  expect((await api("/api/rooms/demo/reset", { method: "POST" })).status === 401, "„Wyczyść demo” bez tokenu: 401");
+  const reset = await api("/api/rooms/demo/reset", { method: "POST", token: join.data.token });
+  expect(reset.status === 200, "„Wyczyść demo” z tokenem: 200");
+  await waitFor(() => listNotes(d.doc).length === 6 && !listNotes(d.doc).some((n) => n.text.toString() === "Tymczasowa"), "demo po resecie");
+  ok("po resecie połączony klient od razu widzi 6 przykładowych karteczek");
+  close(d);
 }
 
 // Obecność: kursor, reakcja i zniknięcie po rozłączeniu (Yjs Awareness).

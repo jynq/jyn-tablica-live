@@ -4,7 +4,15 @@ Wspólna tablica edytowana na żywo przez kilka osób naraz. Otwierasz tę samą
 stronę w dwóch kartach (albo na dwóch komputerach) i widzisz, jak tekst
 synchronizuje się w czasie rzeczywistym.
 
+**Pokój demo jest otwarty dla każdego: hasło `tablica-demo`.** Strona główna
+pokazuje je obok przycisku „Wejdź”.
+
 Co już działa:
+
+- **Pokoje z hasłem.** Na stronie głównej są trzy karty: pokój demo
+  z jawnym hasłem, „Nowy pokój” (nazwa i hasło) i „Dołącz do pokoju” (link
+  albo nazwa i hasło). Kto wejdzie prosto na `/r/<nazwa>`, zobaczy pytanie
+  o hasło. W demo przycisk „Wyczyść demo” przywraca przykładowe karteczki.
 
 - **Karteczki** na dużej planszy: dodawanie (dwuklik albo „+ Karteczka”),
   przeciąganie za pasek u góry, 6 kolorów, usuwanie i wspólna edycja tekstu.
@@ -18,8 +26,7 @@ Co już działa:
   Twoim kursorze u wszystkich.
 
 Wszystko synchronizuje się przez Yjs (CRDT) i WebSockety na Cloudflare
-Durable Objects, a stan tablicy zapisuje się w SQLite obiektu. Hasła do
-pokoi, wdrożenie i kod QR to następny etap.
+Durable Objects, a stan tablicy zapisuje się w SQLite obiektu.
 
 ## Jak to działa
 
@@ -42,8 +49,45 @@ scripts/     test synchronizacji dwóch klientów
 - Zrzut dokumentu (`Y.encodeStateAsUpdate`) trafia do tabeli `ydoc` w SQLite
   Durable Objectu (`onSave`: do 1 s po edycji i przy wyjściu ostatniej osoby)
   i jest wczytywany przy starcie pokoju (`onLoad`).
-- W trybie dev Vite przekazuje `/parties/*` (także WebSockety) do
+- W trybie dev Vite przekazuje `/parties/*` (także WebSockety) i `/api/*` do
   `wrangler dev`, więc klient zawsze łączy się z własnym hostem.
+
+### Hasła i dostęp
+
+- Durable Object pokoju trzyma w SQLite (tabela `room`) tylko skrót hasła:
+  PBKDF2-SHA256, 100 000 iteracji, losowa sól. Samego hasła nie zapisujemy.
+- `POST /api/rooms` z `{ name, password }` zakłada pokój, a
+  `POST /api/rooms/:id/join` z `{ password }` sprawdza hasło. Obie trasy
+  zwracają token podpisany HMAC-SHA256, ważny 24 h. Klient trzyma go
+  w `localStorage` osobno dla każdego pokoju.
+- WebSocket `/parties/tablica/:id?token=…` bez ważnego tokenu dla tego
+  pokoju Worker odrzuca (401), zanim połączenie dotrze do Durable Objectu.
+- Pokój `demo` zakłada się sam przy pierwszym wejściu: dostaje hasło
+  z `DEMO_PASSWORD` (`vars` w `apps/worker/wrangler.jsonc`) i 6 przykładowych
+  karteczek. `POST /api/rooms/demo/reset` (z tokenem demo) przywraca je.
+- Pokoje z etapu 1 nie mają hasła, więc są traktowane jak nieistniejące.
+  Ich zawartość zostaje w bazie; założenie pokoju o tej samej nazwie nadaje
+  mu hasło i przywraca dostęp do treści.
+
+### Sekret do tokenów
+
+Tokeny podpisuje sekret `TOKEN_SECRET`. Nie ma go w repozytorium.
+
+- **Lokalnie:** plik `apps/worker/.dev.vars` (ignorowany przez git). Wzór
+  jest w `apps/worker/.dev.vars.example`:
+
+  ```bash
+  echo "TOKEN_SECRET=$(openssl rand -hex 32)" > apps/worker/.dev.vars
+  ```
+
+- **Po wdrożeniu na Cloudflare:**
+
+  ```bash
+  cd apps/worker && npx wrangler secret put TOKEN_SECRET
+  ```
+
+Zmiana sekretu unieważnia wszystkie wydane tokeny; aplikacja wtedy po prostu
+znów pyta o hasło.
 
 ## Uruchomienie lokalnie
 
@@ -53,6 +97,7 @@ jest potrzebne — `wrangler dev` uruchamia lokalnie środowisko Workers
 
 ```bash
 npm install
+echo "TOKEN_SECRET=$(openssl rand -hex 32)" > apps/worker/.dev.vars   # tylko za pierwszym razem
 npm run dev
 ```
 
@@ -61,8 +106,8 @@ Polecenie startuje dwa procesy:
 - `wrangler dev` — serwer na http://localhost:8787
 - `vite` — aplikacja na **http://localhost:5317**
 
-Otwórz http://localhost:5317 w dwóch kartach i zacznij pisać. Własny pokój:
-http://localhost:5317/r/moj-pokoj.
+Otwórz http://localhost:5317, kliknij „Wejdź” przy pokoju demo i zrób to samo
+w drugiej karcie. Własny pokój załóż w karcie „Nowy pokój”.
 
 Lokalny stan pokoi trzymany jest w `apps/worker/.wrangler/state`. Usunięcie
 tego katalogu czyści wszystkie pokoje.
@@ -75,21 +120,26 @@ Przy działającym `npm run dev`, w drugim terminalu:
 npm run test:sync
 ```
 
-Skrypt łączy niezależnych klientów Yjs z nowym pokojem (przez proxy Vite
-i WebSocket, bez BroadcastChannel) i sprawdza:
+Skrypt zakłada nowy pokój z hasłem i łączy niezależnych klientów Yjs (przez
+proxy Vite i WebSocket, bez BroadcastChannel). Sprawdza:
 
-1. synchronizację tekstu w obie strony, zbieżność równoległych edycji
+1. dostęp: złe hasło (401), nieistniejący pokój (404), odrzucenie WebSocketa
+   bez tokenu, ze sfałszowanym tokenem, z podmienionym czasem ważności i
+   z tokenem do innego pokoju oraz wpuszczenie z poprawnym tokenem,
+2. synchronizację tekstu w obie strony, zbieżność równoległych edycji
    i zachowanie stanu po ponownym połączeniu,
-2. obecność: kursor i reakcja z A docierają do B, nic nie zmienia się
+3. obecność: kursor i reakcja z A docierają do B, nic nie zmienia się
    w dokumencie, a po rozłączeniu A znika u B,
-3. karteczki (ten sam `notes.ts`, którego używa aplikacja): dodanie, wspólny
+4. karteczki (ten sam `notes.ts`, którego używa aplikacja): dodanie, wspólny
    tekst, przesunięcie, kolor, usunięcie, cofnij/ponów tylko własnych zmian
-   i trwałość po ponownym połączeniu.
+   i trwałość po ponownym połączeniu,
+5. pokój demo: jawne hasło, zajęta nazwa „demo” i „Wyczyść demo” tylko
+   z tokenem (połączony klient od razu widzi przykładowe karteczki).
 
 Sprawdzenie samego stanu pokoju, na przykład po restarcie `npm run dev`:
 
 ```bash
-ROOM=moj-pokoj CHECK="oczekiwany tekst" npm run test:sync
+ROOM=moj-pokoj PASSWORD=haslo CHECK="oczekiwany tekst" npm run test:sync
 ```
 
 ## Inne polecenia
