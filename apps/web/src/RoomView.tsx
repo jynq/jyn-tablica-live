@@ -10,6 +10,7 @@ import { REACTIONS, setPresence, throttle, usePeers, type Point, type Reaction }
 import { Cursors } from "./Cursors";
 import { FlyingReactions, useFlyingReactions } from "./Reactions";
 import { PresenceBar } from "./PresenceBar";
+import { ShareDialog } from "./ShareDialog";
 
 const CURSOR_INTERVAL_MS = 50;
 
@@ -50,6 +51,8 @@ export function Room({ room, token, onExpired }: Props) {
       provider.off("connection-close", onClose);
     };
   }, [provider, room, token, onExpired]);
+
+  const [sharing, setSharing] = useState(false);
 
   const clearDemo = async () => {
     if (!window.confirm("Przywrócić pokój demo do stanu początkowego? Zniknie wszystko, co dodano, u wszystkich osób.")) return;
@@ -182,6 +185,7 @@ export function Room({ room, token, onExpired }: Props) {
         <button type="button" className="primary" onClick={addAtCenter} data-testid="add-note">+ Karteczka</button>
         <button type="button" onClick={() => undo?.undo()} disabled={!history.canUndo} title="Cofnij swoją zmianę (⌘Z / Ctrl+Z)">↶ Cofnij</button>
         <button type="button" onClick={() => undo?.redo()} disabled={!history.canRedo} title="Ponów (⇧⌘Z / Ctrl+Y)">↷ Ponów</button>
+        <button type="button" onClick={() => setSharing(true)} data-testid="share" title="Kod QR i link do pokoju">Udostępnij</button>
         {room === DEMO_ROOM && (
           <button type="button" onClick={clearDemo} data-testid="reset-demo" title="Przywróć przykładowe karteczki">Wyczyść demo</button>
         )}
@@ -206,6 +210,7 @@ export function Room({ room, token, onExpired }: Props) {
           <Cursors peers={peers} />
         </Board>
       </div>
+      <ShareDialog room={room} open={sharing} onClose={() => setSharing(false)} />
     </main>
   );
 }

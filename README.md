@@ -14,6 +14,9 @@ Co już działa:
   albo nazwa i hasło). Kto wejdzie prosto na `/r/<nazwa>`, zobaczy pytanie
   o hasło. W demo przycisk „Wyczyść demo” przywraca przykładowe karteczki.
 
+- **Kod QR pokoju.** Przycisk „Udostępnij” pokazuje kod QR i link do
+  pokoju; w demo także hasło. Telefon nie otworzy adresu `localhost`, więc
+  kod przyda się po wdrożeniu.
 - **Karteczki** na dużej planszy: dodawanie (dwuklik albo „+ Karteczka”),
   przeciąganie za pasek u góry, 6 kolorów, usuwanie i wspólna edycja tekstu.
   Gdy ktoś pisze na karteczce, widać obwódkę w jego kolorze i „edytuje: imię”.
@@ -163,3 +166,4 @@ npm run build       # produkcyjny build klienta (apps/web/dist)
 | @vitejs/plugin-react | 6.3.1 |
 | typescript | 5.9.3 |
 | concurrently | 10.1.0 |
+| uqr (kod QR, bez zależności) | 0.1.3 |
