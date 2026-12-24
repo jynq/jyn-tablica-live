@@ -3,12 +3,17 @@ import type * as Y from "yjs";
 import { StickyNote } from "./StickyNote";
 import { addNote, deleteNote, getNotes, listNotes, moveNote, NOTE_MIN_HEIGHT, NOTE_WIDTH, setNoteColor } from "./notes";
 import { throttle, type Awareness, type Peer, type Point, setPresence } from "./presence";
+import { COL_HEADER, columnAt, columnNoteX, getLayout, isVoting, listColumns, myVotes, toggleVote, voteCounts, type Column } from "./meeting";
+import { Columns } from "./Columns";
+import { useYValue } from "./useY";
 
 type Props = {
   doc: Y.Doc;
   awareness: Awareness;
   peers: Peer[];
   author: string;
+  /** Stały id uczestnika do głosów. */
+  participant: string;
   toBoard: (e: PointerEvent | MouseEvent) => Point;
   onPointerMove: (e: PointerEvent) => void;
   onPointerLeave: () => void;
@@ -20,11 +25,19 @@ type Props = {
 
 /** Plansza z karteczkami. Re-render tylko przy zmianach struktury/pozycji, nie przy pisaniu. */
 export const Board = forwardRef<HTMLDivElement, Props>(function Board(
-  { doc, awareness, peers, author, toBoard, onPointerMove, onPointerLeave, focusId, onAdded, children },
+  { doc, awareness, peers, author, participant, toBoard, onPointerMove, onPointerLeave, focusId, onAdded, children },
   ref,
 ) {
   const [notes, setNotes] = useState(() => listNotes(doc));
   const [localDrag, setLocalDrag] = useState<{ id: string; pos: Point } | null>(null);
+  const metaTypes = [doc.getMap("meta"), doc.getArray("columns"), doc.getMap("votes"), doc.getMap("notes")];
+  const board = useYValue(metaTypes, () => ({
+    layout: getLayout(doc),
+    columns: listColumns(doc),
+    voting: isVoting(doc),
+    counts: voteCounts(doc),
+    mine: myVotes(doc, participant),
+  }));
 
   useEffect(() => {
     const map = getNotes(doc);
@@ -48,7 +61,10 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
     sendDrag(pos ? { id, ...pos } : null);
   };
   const onDrop = (id: string, pos: Point) => {
-    moveNote(doc, id, pos.x, pos.y); // do Y.Doc dopiero po puszczeniu
+    // do Y.Doc dopiero po puszczeniu; w Retro karteczka przypina się do kolumny pod jej środkiem
+    const column = board.layout === "retro" ? columnAt(doc, pos.x + NOTE_WIDTH / 2, pos.y + 40) : undefined;
+    const col = column ? board.columns.find((c) => c.id === column) : undefined;
+    moveNote(doc, id, col ? columnNoteX(col) : pos.x, pos.y, column); // w kolumnie: wyrównanie do jej środka
     setLocalDrag(null);
     sendDrag(null);
   };
@@ -56,8 +72,20 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
   const onDoubleClick = (e: MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     const p = toBoard(e);
-    onAdded(addNote(doc, { x: p.x - NOTE_WIDTH / 2, y: p.y - 20, author }));
+    const x = p.x - NOTE_WIDTH / 2;
+    const y = p.y - 20;
+    onAdded(addNote(doc, { x, y, author, column: columnAt(doc, x + NOTE_WIDTH / 2, y + 40) }));
   };
+
+  // „+” w nagłówku kolumny: nowa karteczka pod ostatnią w tej kolumnie.
+  const addToColumn = (col: Column) => {
+    const inCol = notes.filter((n) => n.column === col.id);
+    const y = inCol.length ? Math.max(...inCol.map((n) => n.y)) + 180 : col.y + COL_HEADER + 8;
+    onAdded(addNote(doc, { x: columnNoteX(col), y, author, column: col.id }));
+  };
+
+  const perColumn = new Map<string, number>();
+  for (const n of notes) if (n.column) perColumn.set(n.column, (perColumn.get(n.column) ?? 0) + 1);
 
   const remoteDrags = new Map<string, Point>();
   const editorsByNote = new Map<string, Peer[]>();
@@ -67,8 +95,9 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
   }
 
   return (
-    <div className="board-area" ref={ref} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onDoubleClick={onDoubleClick} data-testid="board">
-      {notes.length === 0 && (
+    <div className="board-area" ref={ref} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onDoubleClick={onDoubleClick} data-testid="board" data-layout={board.layout}>
+      {board.layout === "retro" && <Columns columns={board.columns} counts={perColumn} onAdd={addToColumn} />}
+      {notes.length === 0 && board.layout === "free" && (
         <div className="board-empty" style={{ minHeight: NOTE_MIN_HEIGHT }}>
           Kliknij dwukrotnie w dowolnym miejscu albo użyj „+ Karteczka”, żeby dodać pierwszą karteczkę.
         </div>
@@ -90,6 +119,10 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
             onColor={(id, c) => setNoteColor(doc, id, c)}
             onDelete={(id) => deleteNote(doc, id)}
             onEditing={(editing) => setPresence(awareness, { editing })}
+            votes={board.counts.get(n.id) ?? 0}
+            myVote={board.mine.has(n.id)}
+            voting={board.voting}
+            onVote={(id) => toggleVote(doc, id, participant)}
           />
         );
       })}

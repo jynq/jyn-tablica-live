@@ -23,3 +23,14 @@ export function loadUser(): User {
 export function saveUser(user: User) {
   localStorage.setItem(KEY, JSON.stringify(user));
 }
+
+/** Stały identyfikator uczestnika (do głosów): losowy, w localStorage tej przeglądarki. */
+export function getParticipantId(): string {
+  const key = "tablica-live:participant";
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(key, id);
+  }
+  return id;
+}

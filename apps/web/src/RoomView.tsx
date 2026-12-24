@@ -5,7 +5,9 @@ import { DEMO_ROOM } from "./room";
 import { checkSession, resetDemo } from "./api";
 import { Board } from "./Board";
 import { addNote, createUndoManager, NOTE_WIDTH } from "./notes";
-import { loadUser, saveUser, type User } from "./identity";
+import { getParticipantId, loadUser, saveUser, type User } from "./identity";
+import { MeetingBar } from "./MeetingBar";
+import { columnAt } from "./meeting";
 import { REACTIONS, setPresence, throttle, usePeers, type Point, type Reaction } from "./presence";
 import { Cursors } from "./Cursors";
 import { FlyingReactions, useFlyingReactions } from "./Reactions";
@@ -29,6 +31,7 @@ export function Room({ room, token, onExpired }: Props) {
   const awareness = provider.awareness;
   const [status, setStatus] = useState<string>("connecting");
   const [me, setMe] = useState<User>(loadUser);
+  const participant = useMemo(getParticipantId, []);
   const [ownReaction, setOwnReaction] = useState<Reaction | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const lastPoint = useRef<Point | null>(null);
@@ -115,11 +118,9 @@ export function Room({ room, token, onExpired }: Props) {
   const addAtCenter = () => {
     const vp = boardRef.current!.parentElement!;
     const jitter = () => Math.round((Math.random() - 0.5) * 60);
-    const id = addNote(doc, {
-      x: vp.scrollLeft + vp.clientWidth / 2 - NOTE_WIDTH / 2 + jitter(),
-      y: vp.scrollTop + vp.clientHeight / 2 - 80 + jitter(),
-      author: me.name,
-    });
+    const x = vp.scrollLeft + vp.clientWidth / 2 - NOTE_WIDTH / 2 + jitter();
+    const y = vp.scrollTop + vp.clientHeight / 2 - 80 + jitter();
+    const id = addNote(doc, { x, y, author: me.name, column: columnAt(doc, x + NOTE_WIDTH / 2, y + 40) });
     setFocusId(id);
   };
 
@@ -191,10 +192,11 @@ export function Room({ room, token, onExpired }: Props) {
         {room === DEMO_ROOM && (
           <button type="button" onClick={clearDemo} data-testid="reset-demo" title="Przywróć przykładowe karteczki">Wyczyść demo</button>
         )}
-        <span className="hint">
-          Dwuklik dodaje karteczkę, przeciągasz za pasek u góry. Klawisze 1–6 wysyłają reakcję. Otwórz drugą kartę i zobacz synchronizację.
+        <span className="hint" title="Dwuklik dodaje karteczkę, przeciągasz za pasek u góry. Klawisze 1–6 wysyłają reakcję.">
+          Dwuklik dodaje karteczkę · klawisze 1–6 to reakcje
         </span>
       </div>
+      <MeetingBar doc={doc} room={room} participant={participant} />
       <div className="viewport">
         <Board
           ref={boardRef}
@@ -202,6 +204,7 @@ export function Room({ room, token, onExpired }: Props) {
           awareness={awareness}
           peers={peers}
           author={me.name}
+          participant={participant}
           toBoard={toBoard}
           onPointerMove={onPointerMove}
           onPointerLeave={onPointerLeave}

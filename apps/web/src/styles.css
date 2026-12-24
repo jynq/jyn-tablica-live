@@ -135,3 +135,46 @@ header { align-items: center; }
 .share button.primary { background: #1d1d1f; color: #fff; border-color: #1d1d1f; margin-top: 8px; }
 .share code { background: #f0f0ea; padding: 2px 6px; border-radius: 4px; }
 .warn { color: #7a5a00; background: #fff6d6; border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; text-align: left; }
+
+/* --- tryb spotkania: kolumny, głosy, minutnik, eksport --- */
+.viewport { height: calc(100vh - 200px); }
+.meeting-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 0.9rem; }
+.meeting-bar button, .meeting-bar select {
+  font: inherit; font-size: 0.85rem; padding: 5px 10px; border-radius: 8px; border: 1px solid #d0d0c8; background: #fff; cursor: pointer;
+}
+.meeting-bar select:disabled { opacity: 0.6; }
+.meeting-bar .field { display: flex; align-items: center; gap: 6px; color: #555; }
+.voting, .export { display: flex; align-items: center; gap: 6px; }
+.voting-on > button:first-child { background: #3e63dd; color: #fff; border-color: #3e63dd; }
+.votes-left strong { color: #3e63dd; }
+.export > span:first-child { color: #555; }
+.copied { color: #11632a; }
+.timer { display: flex; align-items: center; gap: 4px; background: #fff; border: 1px solid #d0d0c8; border-radius: 999px; padding: 2px 4px 2px 12px; }
+.timer button { border: 0 !important; padding: 4px 8px !important; }
+.timer select { border: 0 !important; }
+.timer-clock { font: 600 1rem ui-monospace, Menlo, monospace; min-width: 64px; }
+.timer-running .timer-clock { color: #3e63dd; }
+.timer-ended { background: #fde7ea; border-color: #e5484d; animation: pulse 0.8s ease-in-out 4; }
+.timer-ended .timer-clock { color: #b42318; font-family: system-ui, sans-serif; }
+@keyframes pulse { 50% { transform: scale(1.08); } }
+
+.column { position: absolute; border-radius: 14px; box-sizing: border-box; }
+.column-head { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 6px; }
+.column-title {
+  flex: 1; border: 0; background: transparent; resize: none; overflow: hidden; white-space: nowrap;
+  font: 600 1.05rem system-ui, sans-serif; color: #1d1d1f; padding: 6px 8px; border-radius: 8px; height: 34px; box-sizing: border-box;
+}
+.column-title:focus { outline: 2px solid #4a7dff; background: rgb(255 255 255 / 0.7); }
+.column-count { font-size: 0.8rem; color: #666; background: rgb(255 255 255 / 0.7); padding: 1px 8px; border-radius: 999px; }
+.column-add { border: 0; background: rgb(255 255 255 / 0.7); width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.column-add:hover { background: #fff; }
+
+.note-voting { cursor: pointer; }
+.vote-overlay { position: absolute; inset: 28px 0 0 0; border: 0; background: transparent; cursor: pointer; border-radius: 0 0 4px 4px; }
+.vote-overlay:hover { background: rgb(62 99 221 / 0.08); }
+.note-my-vote { box-shadow: 0 0 0 3px #3e63dd, 0 4px 12px rgb(0 0 0 / 0.12); }
+.vote-badge {
+  position: absolute; right: 8px; bottom: 6px; font-size: 0.75rem; font-weight: 600; color: #3e63dd;
+  background: rgb(255 255 255 / 0.85); padding: 1px 7px; border-radius: 999px; pointer-events: none;
+}
+.vote-badge-mine { background: #3e63dd; color: #fff; }

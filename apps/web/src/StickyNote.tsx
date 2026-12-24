@@ -16,9 +16,14 @@ type Props = {
   onColor: (id: string, color: string) => void;
   onDelete: (id: string) => void;
   onEditing: (id: string | null) => void;
+  /** Głosowanie: liczba głosów, czy mamy tu swój głos, czy tryb głosowania jest włączony. */
+  votes: number;
+  myVote: boolean;
+  voting: boolean;
+  onVote: (id: string) => void;
 };
 
-export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBoard, onDrag, onDrop, onColor, onDelete, onEditing }: Props) {
+export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBoard, onDrag, onDrop, onColor, onDelete, onEditing, votes, myVote, voting, onVote }: Props) {
   const grab = useRef<{ dx: number; dy: number; pos: Point } | null>(null);
   const pos = dragPos ?? note;
   const editor = editors[0];
@@ -51,7 +56,7 @@ export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBo
 
   return (
     <div
-      className={`note${dragPos && !remoteDrag ? " note-dragging" : ""}${remoteDrag ? " note-remote-drag" : ""}`}
+      className={`note${dragPos && !remoteDrag ? " note-dragging" : ""}${remoteDrag ? " note-remote-drag" : ""}${voting ? " note-voting" : ""}${myVote ? " note-my-vote" : ""}`}
       data-testid="note"
       style={{
         transform: `translate(${pos.x}px, ${pos.y}px)`,
@@ -79,7 +84,16 @@ export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBo
         autoFocus={autoFocus}
         onFocus={() => onEditing(note.id)}
         onBlur={() => onEditing(null)}
+        readOnly={voting}
       />
+      {voting && (
+        <button type="button" className="vote-overlay" onClick={() => onVote(note.id)} data-testid="vote" aria-label={myVote ? "Cofnij swój głos" : "Zagłosuj na tę karteczkę"} title={myVote ? "Kliknij, aby cofnąć głos" : "Kliknij, aby zagłosować"} />
+      )}
+      {votes > 0 && (
+        <span className={`vote-badge${myVote ? " vote-badge-mine" : ""}`} data-testid="vote-count" title={`${votes} ${votes === 1 ? "głos" : "głosy"}`}>
+          {"●".repeat(Math.min(votes, 5))}{votes > 5 ? "+" : ""} {votes}
+        </span>
+      )}
       {editor && (
         <span className="note-editor" style={{ background: editor.user.color }}>
           edytuje: {editors.map((p) => p.user.name).join(", ")}

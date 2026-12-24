@@ -14,9 +14,10 @@ type Props = {
   onFocus?: () => void;
   onBlur?: () => void;
   autoFocus?: boolean;
+  readOnly?: boolean;
 };
 
-export function SharedTextarea({ text, origin = null, className = "board", placeholder = "Napisz coś…", onFocus, onBlur, autoFocus }: Props) {
+export function SharedTextarea({ text, origin = null, className = "board", placeholder = "Napisz coś…", onFocus, onBlur, autoFocus, readOnly }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(() => text.toString());
 
@@ -80,6 +81,9 @@ export function SharedTextarea({ text, origin = null, className = "board", place
       onFocus={onFocus}
       onBlur={onBlur}
       autoFocus={autoFocus}
+      readOnly={readOnly}
+      rows={className === "column-title" ? 1 : undefined}
+      onKeyDown={className === "column-title" ? (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } } : undefined}
       placeholder={placeholder}
       spellCheck={false}
     />

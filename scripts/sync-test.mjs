@@ -14,6 +14,7 @@ import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
 // Ten sam moduł, którego używa aplikacja (Node uruchamia .ts bez kompilacji).
 import { addNote, createUndoManager, deleteNote, listNotes, moveNote, setNoteColor, LOCAL_ORIGIN } from "../apps/web/src/notes.ts";
+import * as M from "../apps/web/src/meeting.ts";
 
 const HOST = process.env.HOST ?? "localhost:5317";
 // Lokalnie http/ws, na publicznym adresie https/wss (np. HOST=jyn-tablica-live.….workers.dev).
@@ -130,6 +131,7 @@ async function main() {
 
   await testAwareness();
   await testNotes();
+  await testMeeting();
   await testDemo();
   await testRateLimit();
 
@@ -169,6 +171,83 @@ async function testAccess() {
   const session = await api(`/api/rooms/${ROOM}/session`, { token: TOKEN });
   expect(session.status === 200, "sprawdzenie sesji z tokenem: 200");
   expect((await api(`/api/rooms/${ROOM}/session`)).status === 401, "sprawdzenie sesji bez tokenu: 401");
+}
+
+// Tryb spotkania: układ Retro z kolumnami, głosowanie kropkami i wspólny minutnik.
+async function testMeeting() {
+  const a = client("A");
+  const b = client("B");
+  await Promise.all([synced(a), synced(b)]);
+
+  console.log("\nUkład Retro (kolumny):");
+  const early = addNote(a.doc, { x: 40 + 30, y: 120, author: "A", text: "Leżała tu przed Retro" });
+  M.setLayout(a.doc, "retro");
+  await waitFor(() => M.getLayout(b.doc) === "retro" && M.listColumns(b.doc).length === 3, "B widzi Retro");
+  const cols = M.listColumns(b.doc);
+  expect(cols.map((c) => c.title.toString()).join(" / ") === "Dobrze 👍 / Źle 👎 / Do zrobienia ✅", "B widzi układ Retro z kolumnami Dobrze / Źle / Do zrobienia");
+  await waitFor(() => listNotes(b.doc).find((n) => n.id === early)?.column === cols[0].id, "przypięcie istniejącej karteczki");
+  ok("karteczka leżąca w pierwszej kolumnie przypięła się do niej przy włączeniu Retro");
+
+  const ta = M.listColumns(a.doc)[1].title;
+  a.doc.transact(() => { ta.delete(0, ta.length); ta.insert(0, "Do poprawy"); });
+  await waitFor(() => M.listColumns(b.doc)[1].title.toString() === "Do poprawy", "B widzi nową nazwę kolumny");
+  ok("zmiana nazwy kolumny z A widoczna w B");
+
+  const third = M.listColumns(a.doc)[2];
+  const nx = third.x + 30, ny = 300;
+  const n2 = addNote(a.doc, { x: 900, y: 1800, author: "A", text: "Do przeniesienia" });
+  moveNote(a.doc, n2, nx, ny, M.columnAt(a.doc, nx + 100, ny + 40));
+  await waitFor(() => listNotes(b.doc).find((n) => n.id === n2)?.column === third.id, "przypięcie po upuszczeniu");
+  ok("karteczka upuszczona w trzeciej kolumnie jest do niej przypięta u B");
+  expect(M.columnAt(a.doc, 5, 5) === null, "upuszczenie poza kolumnami nie przypina karteczki");
+
+  console.log("\nGłosowanie kropkami:");
+  const n3 = addNote(b.doc, { x: cols[0].x + 30, y: 400, author: "B", text: "Trzecia", column: cols[0].id });
+  await waitFor(() => listNotes(a.doc).some((n) => n.id === n3), "A widzi trzecią karteczkę");
+  expect(!M.toggleVote(a.doc, early, "pA"), "bez włączonego głosowania nie da się głosować");
+  M.setVoting(a.doc, true, 2);
+  await waitFor(() => M.isVoting(b.doc) && M.votesPerPerson(b.doc) === 2, "B widzi głosowanie");
+  ok("głosowanie włączone w A (2 głosy na osobę) widać w B");
+  expect(M.toggleVote(a.doc, n2, "pA") && M.toggleVote(a.doc, n3, "pA"), "A oddaje 2 głosy");
+  expect(!M.toggleVote(a.doc, early, "pA") && M.votesLeft(a.doc, "pA") === 0, "trzeci głos A odrzucony (limit 2)");
+  M.toggleVote(b.doc, n3, "pB");
+  await waitFor(() => M.voteCounts(a.doc).get(n3) === 2 && M.voteCounts(b.doc).get(n2) === 1, "zliczenie głosów");
+  ok("głosy obu osób zliczają się u obu: Trzecia 2, Do przeniesienia 1");
+  M.toggleVote(a.doc, n2, "pA");
+  await waitFor(() => !M.voteCounts(b.doc).has(n2), "cofnięcie głosu");
+  expect(M.votesLeft(a.doc, "pA") === 1, "ponowne kliknięcie cofa głos A i oddaje mu go do puli");
+
+  M.sortByVotes(b.doc);
+  await waitFor(() => {
+    const ns = listNotes(a.doc).filter((n) => n.column === cols[0].id).sort((x, y) => x.y - y.y);
+    return ns[0]?.id === n3;
+  }, "sortowanie po głosach");
+  ok("„Ułóż wg głosów” stawia karteczkę z 2 głosami na górze kolumny u A");
+  const md = M.toMarkdown(a.doc, "test");
+  expect(md.includes("## Dobrze 👍") && md.includes("## Do poprawy") && md.includes("- Trzecia — ●● 2"), "eksport Markdown: kolumny i karteczki z głosami");
+  M.clearVotes(a.doc);
+  await waitFor(() => M.voteCounts(b.doc).size === 0, "wyczyszczenie głosów");
+  ok("„Wyczyść głosy” zeruje głosy u wszystkich");
+
+  console.log("\nMinutnik:");
+  M.setTimerMinutes(a.doc, 3);
+  await waitFor(() => M.getTimer(b.doc).durationMs === 180_000, "B widzi 3 min");
+  const t0 = Date.now();
+  M.startTimer(a.doc, t0);
+  await waitFor(() => M.getTimer(b.doc).endsAt === t0 + 180_000, "B widzi start");
+  expect(Math.abs(M.timeLeft(M.getTimer(b.doc), t0 + 60_000) - 120_000) < 1, "start w A: B liczy do tego samego czasu końca (po minucie zostają 2:00)");
+  M.pauseTimer(b.doc, t0 + 90_000);
+  await waitFor(() => M.getTimer(a.doc).endsAt === null && M.getTimer(a.doc).remainingMs === 90_000, "pauza");
+  ok("pauza w B zatrzymuje minutnik u A na 1:30");
+  M.startTimer(a.doc, t0 + 200_000);
+  await waitFor(() => M.getTimer(b.doc).endsAt === t0 + 290_000, "wznowienie");
+  ok("wznowienie liczy dalej od 1:30");
+  M.resetTimer(b.doc);
+  await waitFor(() => M.getTimer(a.doc).endsAt === null && M.timeLeft(M.getTimer(a.doc), Date.now()) === 180_000, "reset");
+  ok("reset wraca do 3:00 u obu");
+
+  close(a);
+  close(b);
 }
 
 // Limit prób: 10/min na IP+pokój (Rate Limiting binding) i 20 błędnych haseł / 10 min na pokój (Durable Object).
@@ -221,7 +300,14 @@ async function testDemo() {
   expect((await api("/api/rooms/demo/reset", { method: "POST" })).status === 401, "„Wyczyść demo” bez tokenu: 401");
   const reset = await api("/api/rooms/demo/reset", { method: "POST", token: join.data.token });
   expect(reset.status === 200, "„Wyczyść demo” z tokenem: 200");
+  M.setLayout(d.doc, "retro");
+  M.setVoting(d.doc, true);
+  await new Promise((r) => setTimeout(r, 300));
+  const reset2 = await api("/api/rooms/demo/reset", { method: "POST", token: join.data.token });
+  if (reset2.status !== 200) throw new Error("drugi reset demo nie przeszedł");
   await waitFor(() => listNotes(d.doc).length === 6 && !listNotes(d.doc).some((n) => n.text.toString() === "Tymczasowa"), "demo po resecie");
+  await waitFor(() => M.getLayout(d.doc) === "free" && !M.isVoting(d.doc) && M.listColumns(d.doc).length === 0, "demo bez trybu spotkania po resecie");
+  ok("reset demo wyłącza też Retro i głosowanie");
   ok("po resecie połączony klient od razu widzi 6 przykładowych karteczek");
   close(d);
 }

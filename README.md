@@ -19,6 +19,18 @@ Co już działa:
 - **Kod QR pokoju.** Przycisk „Udostępnij” pokazuje kod QR i link do
   pokoju; w demo także hasło. Telefon nie otworzy adresu `localhost`, więc
   kod przyda się po wdrożeniu.
+- **Tryb spotkania** (pasek pod przyciskami):
+  - **Układ:** „Wolna tablica” albo „Retro” z kolumnami Dobrze / Źle /
+    Do zrobienia. Nazwy kolumn każdy może zmienić. Karteczka upuszczona
+    w kolumnie przypina się do niej i wyrównuje; „+” w nagłówku kolumny
+    dodaje karteczkę na jej końcu.
+  - **Głosowanie kropkami:** włącza je dowolna osoba. Każdy ma N głosów
+    (domyślnie 3, od 1 do 10), kliknięcie karteczki dodaje albo cofa głos.
+    „Ułóż wg głosów” układa karteczki od najwyżej ocenionych i da się cofnąć.
+  - **Minutnik** wspólny dla pokoju: 1–15 min, start, pauza, od nowa. Na końcu
+    pojawia się sygnał dźwiękowy i napis „Koniec!”.
+  - **Eksport:** Markdown (schowek albo plik .md, kolumny i głosy) oraz PNG
+    tablicy.
 - **Karteczki** na dużej planszy: dodawanie (dwuklik albo „+ Karteczka”),
   przeciąganie za pasek u góry, 6 kolorów, usuwanie i wspólna edycja tekstu.
   Gdy ktoś pisze na karteczce, widać obwódkę w jego kolorze i „edytuje: imię”.
@@ -51,6 +63,12 @@ scripts/     test synchronizacji dwóch klientów
   przeciągania idą przez **Yjs Awareness**: są ulotne i nie trafiają do
   dokumentu. Kursor wysyłamy najwyżej co 50 ms. Pozycja karteczki zapisuje
   się w dokumencie dopiero po puszczeniu.
+- Tryb spotkania też żyje w Y.Doc (`apps/web/src/meeting.ts`): `meta`
+  (układ, głosowanie), `columns` (`Y.Array` z tytułami w `Y.Text`), `votes`
+  (`<karteczka>|<uczestnik>`; id uczestnika jest losowe, w localStorage)
+  i `timer`. Minutnik zapisuje czas końca, a nie kolejne sekundy, więc każdy
+  klient odlicza sam. Duża różnica zegarów między komputerami przesunie
+  odliczanie o tyle samo.
 - Zrzut dokumentu (`Y.encodeStateAsUpdate`) trafia do tabeli `ydoc` w SQLite
   Durable Objectu (`onSave`: do 1 s po edycji i przy wyjściu ostatniej osoby)
   i jest wczytywany przy starcie pokoju (`onLoad`).
@@ -145,7 +163,11 @@ proxy Vite i WebSocket, bez BroadcastChannel). Sprawdza:
    i trwałość po ponownym połączeniu,
 5. pokój demo: jawne hasło, zajęta nazwa „demo” i „Wyczyść demo” tylko
    z tokenem (połączony klient od razu widzi przykładowe karteczki),
-6. limit prób: 11. próba z jednego IP dostaje 429, inny IP wchodzi dalej,
+6. tryb spotkania (ten sam `meeting.ts` co w aplikacji): Retro z kolumnami,
+   przypinanie karteczek, zmiana nazwy kolumny, limit głosów, zliczanie
+   i cofanie głosów, sortowanie, eksport Markdown oraz start, pauza,
+   wznowienie i reset minutnika,
+7. limit prób: 11. próba z jednego IP dostaje 429, inny IP wchodzi dalej,
    a po 20 błędnych hasłach z różnych IP pokój chwilowo blokuje próby.
 
 Sprawdzenie samego stanu pokoju, na przykład po restarcie `npm run dev`:

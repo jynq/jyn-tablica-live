@@ -14,6 +14,12 @@ export function seedDemo(doc: Y.Doc) {
   const notes = doc.getMap<Y.Map<unknown>>("notes");
   doc.transact(() => {
     for (const key of [...notes.keys()]) notes.delete(key);
+    // tryb spotkania (apps/web/src/meeting.ts): układ, kolumny, głosy i minutnik wracają do zera
+    doc.getMap("meta").clear();
+    doc.getMap("votes").clear();
+    doc.getMap("timer").clear();
+    const columns = doc.getArray("columns");
+    if (columns.length) columns.delete(0, columns.length);
     DEMO_NOTES.forEach((n, i) => {
       const m = new Y.Map<unknown>();
       m.set("x", n.x);
