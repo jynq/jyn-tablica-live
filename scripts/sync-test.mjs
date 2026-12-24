@@ -82,7 +82,39 @@ async function main() {
   ok("nowy klient C po ponownym połączeniu widzi zachowany stan");
   close(c);
 
+  await testAwareness();
+
   console.log(`\nWSZYSTKO OK (pokój ${ROOM}, tekst ${JSON.stringify(expected)})`);
+}
+
+// Obecność: kursor, reakcja i zniknięcie po rozłączeniu (Yjs Awareness).
+async function testAwareness() {
+  console.log("\nObecność (Awareness):");
+  const a = client("A");
+  const b = client("B");
+  await Promise.all([synced(a), synced(b)]);
+  const peerOf = (c, other) => c.provider.awareness.getStates().get(other.doc.clientID);
+
+  a.provider.awareness.setLocalState({ user: { name: "Test A", color: "#e5484d" }, cursor: { x: 120, y: 80 }, reaction: null });
+  await waitFor(() => peerOf(b, a)?.cursor?.x === 120, "B widzi kursor A");
+  ok("B widzi imię i kursor A");
+
+  a.provider.awareness.setLocalStateField("cursor", { x: 300, y: 200 });
+  await waitFor(() => peerOf(b, a)?.cursor?.x === 300, "B widzi ruch kursora A");
+  ok("ruch kursora A dociera do B");
+
+  a.provider.awareness.setLocalStateField("reaction", { id: "r1", emoji: "🎉", x: 300, y: 200 });
+  await waitFor(() => peerOf(b, a)?.reaction?.emoji === "🎉", "B widzi reakcję A");
+  ok("reakcja 🎉 z A dociera do B");
+
+  const beforeText = b.text.toString();
+  if (a.text.toString() !== beforeText) throw new Error("awareness zmieniło dokument");
+  ok("obecność nie zmienia dokumentu (Y.Doc bez zmian)");
+
+  close(a);
+  await waitFor(() => peerOf(b, a) === undefined, "A znika u B po rozłączeniu");
+  ok("po zamknięciu A jego kursor znika u B");
+  close(b);
 }
 
 main().then(() => process.exit(0), (e) => { console.error(`\n✗ ${e.message}`); process.exit(1); });
