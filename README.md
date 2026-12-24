@@ -4,9 +4,22 @@ Wspólna tablica edytowana na żywo przez kilka osób naraz. Otwierasz tę samą
 stronę w dwóch kartach (albo na dwóch komputerach) i widzisz, jak tekst
 synchronizuje się w czasie rzeczywistym.
 
-**Etap 1:** jedno wspólne pole tekstowe w pokoju, synchronizacja przez Yjs
-(CRDT) i WebSockety na Cloudflare Durable Objects, stan zapisywany w SQLite
-obiektu. Hasła do pokoi i kursory innych osób przyjdą w kolejnych etapach.
+Co już działa:
+
+- **Karteczki** na dużej planszy: dodawanie (dwuklik albo „+ Karteczka”),
+  przeciąganie za pasek u góry, 6 kolorów, usuwanie i wspólna edycja tekstu.
+  Gdy ktoś pisze na karteczce, widać obwódkę w jego kolorze i „edytuje: imię”.
+- **Cofnij / ponów** (⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y albo przyciski) cofa tylko
+  Twoje własne zmiany, cudze zostają.
+- **Kursory innych osób** z imieniem, płynnie animowane, oraz awatary
+  obecnych w prawym górnym rogu. Imię i kolor są losowane i zapamiętywane
+  w przeglądarce; kliknięcie własnego awatara zmienia imię.
+- **Reakcje emoji** 👍 ❤️ 😂 🎉 🔥 👀 (pasek albo klawisze 1–6) wylatują przy
+  Twoim kursorze u wszystkich.
+
+Wszystko synchronizuje się przez Yjs (CRDT) i WebSockety na Cloudflare
+Durable Objects, a stan tablicy zapisuje się w SQLite obiektu. Hasła do
+pokoi, wdrożenie i kod QR to następny etap.
 
 ## Jak to działa
 
@@ -20,6 +33,12 @@ scripts/     test synchronizacji dwóch klientów
   wybiera pokój, a sama strona główna `/` prowadzi do pokoju `demo`.
 - Klient łączy się WebSocketem z `/parties/tablica/<pokój>`. Serwer
   (`YServer`) rozsyła zmiany Yjs do wszystkich połączonych klientów.
+- Karteczki leżą w `Y.Map` „notes” (id → `Y.Map` z `x`, `y`, `z`, `color`,
+  `author` i `text: Y.Text`); operacje są w `apps/web/src/notes.ts`.
+- Kursory, reakcje, „kto edytuje” i pozycja karteczki w trakcie
+  przeciągania idą przez **Yjs Awareness**: są ulotne i nie trafiają do
+  dokumentu. Kursor wysyłamy najwyżej co 50 ms. Pozycja karteczki zapisuje
+  się w dokumencie dopiero po puszczeniu.
 - Zrzut dokumentu (`Y.encodeStateAsUpdate`) trafia do tabeli `ydoc` w SQLite
   Durable Objectu (`onSave`: do 1 s po edycji i przy wyjściu ostatniej osoby)
   i jest wczytywany przy starcie pokoju (`onLoad`).
@@ -56,12 +75,16 @@ Przy działającym `npm run dev`, w drugim terminalu:
 npm run test:sync
 ```
 
-Skrypt łączy dwóch niezależnych klientów Yjs z nowym pokojem (przez proxy Vite
-i WebSocket, bez BroadcastChannel) i sprawdza, że:
+Skrypt łączy niezależnych klientów Yjs z nowym pokojem (przez proxy Vite
+i WebSocket, bez BroadcastChannel) i sprawdza:
 
-1. tekst wpisany w A pojawia się w B i odwrotnie,
-2. równoległe edycje z obu stron zbiegają się do tego samego wyniku,
-3. po rozłączeniu obu i połączeniu nowego klienta stan jest zachowany.
+1. synchronizację tekstu w obie strony, zbieżność równoległych edycji
+   i zachowanie stanu po ponownym połączeniu,
+2. obecność: kursor i reakcja z A docierają do B, nic nie zmienia się
+   w dokumencie, a po rozłączeniu A znika u B,
+3. karteczki (ten sam `notes.ts`, którego używa aplikacja): dodanie, wspólny
+   tekst, przesunięcie, kolor, usunięcie, cofnij/ponów tylko własnych zmian
+   i trwałość po ponownym połączeniu.
 
 Sprawdzenie samego stanu pokoju, na przykład po restarcie `npm run dev`:
 

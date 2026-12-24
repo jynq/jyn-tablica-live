@@ -6,7 +6,17 @@ import * as Y from "yjs";
  * minimalną różnicę (wspólny prefiks/sufiks), żeby równoległe edycje
  * z innych kart łączyły się poprawnie, a kursor nie skakał.
  */
-export function SharedTextarea({ text }: { text: Y.Text }) {
+type Props = {
+  text: Y.Text;
+  origin?: unknown;
+  className?: string;
+  placeholder?: string;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  autoFocus?: boolean;
+};
+
+export function SharedTextarea({ text, origin = null, className = "board", placeholder = "Napisz coś…", onFocus, onBlur, autoFocus }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(() => text.toString());
 
@@ -57,17 +67,20 @@ export function SharedTextarea({ text }: { text: Y.Text }) {
     text.doc!.transact(() => {
       if (endPrev > start) text.delete(start, endPrev - start);
       if (endNext > start) text.insert(start, next.slice(start, endNext));
-    });
+    }, origin);
   };
 
   return (
     <textarea
       ref={ref}
-      className="board"
-      data-testid="board"
+      className={className}
+      data-testid="note-text"
       value={value}
       onChange={onChange}
-      placeholder="Napisz coś…"
+      onFocus={onFocus}
+      onBlur={onBlur}
+      autoFocus={autoFocus}
+      placeholder={placeholder}
       spellCheck={false}
     />
   );
