@@ -22,7 +22,9 @@ type Props = {
 };
 
 export function Room({ room, token, onExpired }: Props) {
-  const doc = useMemo(() => new Y.Doc(), []);
+  // useState, nie useMemo: Fast Refresh przelicza useMemo przy edycji pliku i dawałby nowy, pusty dokument,
+  // podczas gdy provider (też w useState) trzymałby stary.
+  const [doc] = useState(() => new Y.Doc());
   const provider = useYProvider({ party: "tablica", room, doc, options: { params: { token } } });
   const awareness = provider.awareness;
   const [status, setStatus] = useState<string>("connecting");
