@@ -1,9 +1,8 @@
-/** Ta sama reguła co w Workerze: małe litery, cyfry i myślniki, 1–40 znaków. */
+/** Must match ROOM_ID in the Worker. */
 export const ROOM_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const DEMO_ROOM = "demo";
 export const DEMO_PASSWORD = "tablica-demo";
 
-/** Pokój z adresu /r/:id albo null dla strony głównej (i nieprawidłowych adresów). */
 export function roomFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/r\/([^/]+)\/?$/);
   if (!match) return null;
@@ -11,7 +10,7 @@ export function roomFromPath(pathname: string): string | null {
   return ROOM_ID.test(id) ? id : null;
 }
 
-/** Z linku (pełnego albo /r/nazwa) albo samej nazwy wyciąga nazwę pokoju. */
+/** Accepts a full link, a /r/:id path or a bare room name. */
 export function roomFromInput(input: string): string | null {
   const s = input.trim();
   if (!s) return null;
@@ -19,7 +18,7 @@ export function roomFromInput(input: string): string | null {
     const fromUrl = roomFromPath(new URL(s, window.location.origin).pathname);
     if (fromUrl) return fromUrl;
   } catch {
-    /* to nie link — sprawdzamy jako nazwę */
+    /* not a URL, try it as a name */
   }
   const id = s.toLowerCase();
   return ROOM_ID.test(id) ? id : null;

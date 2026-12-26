@@ -1,18 +1,17 @@
 import * as Y from "yjs";
 
 /**
- * Tryb spotkania w Y.Doc (obok karteczek z notes.ts):
+ * Meeting mode state in the Y.Doc, next to the notes from notes.ts:
  *
- *   meta:    Y.Map    { layout: "free" | "retro", voting: boolean, votesPerPerson: number }
+ *   meta:    Y.Map    { layout: "free" | "retro", voting, votesPerPerson, aiSummary }
  *   columns: Y.Array  [Y.Map { id, title: Y.Text, color }]
- *   votes:   Y.Map    "<noteId>|<participantId>" → true   (jeden głos na karteczkę na osobę)
+ *   votes:   Y.Map    "<noteId>|<participantId>" → true   (one vote per note per person)
  *   timer:   Y.Map    { durationMs, endsAt: number | null, remainingMs: number | null }
  *
- * Karteczka w układzie Retro ma pole `column` (id kolumny albo null).
- * Moduł importuje tylko yjs, więc test w Node używa dokładnie tego kodu.
+ * This module imports only yjs, so the Node integration test runs exactly this code.
+ * For the same reason it repeats LOCAL_ORIGIN and the note width instead of importing notes.ts.
  */
 
-/** Ten sam origin co w notes.ts: zmiany z nim cofa UndoManager (np. „Ułóż wg głosów”). */
 const LOCAL_ORIGIN = "tablica:local";
 
 export type Layout = "free" | "retro";
@@ -22,7 +21,7 @@ export type TimerState = { durationMs: number; endsAt: number | null; remainingM
 export const DEFAULT_VOTES = 3;
 export const DEFAULT_TIMER_MS = 5 * 60_000;
 
-// Geometria kolumn na planszy (te same liczby rysuje Board i eksport PNG).
+// Column geometry shared by the board and the PNG export.
 export const COL_X0 = 40;
 export const COL_Y0 = 40;
 export const COL_W = 260;
@@ -38,13 +37,16 @@ const RETRO_COLUMNS = [
   { title: "Do zrobienia ✅", color: "#e5f0ff" },
 ];
 
+const safeColor = (value: unknown, fallback: string) =>
+  typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value) ? value : fallback;
+
 const meta = (doc: Y.Doc) => doc.getMap<unknown>("meta");
 const columnsArr = (doc: Y.Doc) => doc.getArray<Y.Map<unknown>>("columns");
 const votesMap = (doc: Y.Doc) => doc.getMap<boolean>("votes");
 const timerMap = (doc: Y.Doc) => doc.getMap<number | null>("timer");
 const notesMap = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("notes");
 
-/* ---------- A: układ i kolumny ---------- */
+/* ---------- Layout and columns ---------- */
 
 export const getLayout = (doc: Y.Doc): Layout => (meta(doc).get("layout") === "retro" ? "retro" : "free");
 
@@ -54,7 +56,7 @@ export function listColumns(doc: Y.Doc): Column[] {
     .map((m, i) => ({
       id: m.get("id") as string,
       title: m.get("title") as Y.Text,
-      color: (m.get("color") as string) ?? "#f2f2ee",
+      color: safeColor(m.get("color"), "#f2f2ee"),
       x: COL_X0 + i * (COL_W + COL_GAP),
       y: COL_Y0,
       w: COL_W,
@@ -62,10 +64,9 @@ export function listColumns(doc: Y.Doc): Column[] {
     }));
 }
 
-/** x karteczki wyśrodkowanej w kolumnie. */
 export const columnNoteX = (col: Column) => col.x + (COL_W - NOTE_W) / 2;
 
-/** Kolumna pod punktem (środkiem karteczki) albo null — tylko w układzie Retro. */
+/** Column under a point (a note's centre), only in the retro layout. */
 export function columnAt(doc: Y.Doc, x: number, y: number): string | null {
   if (getLayout(doc) !== "retro") return null;
   const col = listColumns(doc).find((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
@@ -74,7 +75,7 @@ export function columnAt(doc: Y.Doc, x: number, y: number): string | null {
 
 const noteCenter = (m: Y.Map<unknown>) => ({ x: ((m.get("x") as number) ?? 0) + NOTE_W / 2, y: ((m.get("y") as number) ?? 0) + 40 });
 
-/** Przełącza układ. Pierwsze włączenie Retro tworzy kolumny Dobrze / Źle / Do zrobienia. */
+/** Switching to retro the first time creates the default columns. */
 export function setLayout(doc: Y.Doc, layout: Layout) {
   doc.transact(() => {
     meta(doc).set("layout", layout);
@@ -89,7 +90,7 @@ export function setLayout(doc: Y.Doc, layout: Layout) {
         }),
       );
     }
-    // Karteczki, które już leżą w kolumnach, od razu się do nich przypinają i wyrównują do środka kolumny.
+    // Notes already lying inside a column get pinned to it and centred.
     const cols = listColumns(doc);
     for (const m of notesMap(doc).values()) {
       const c = noteCenter(m);
@@ -101,7 +102,7 @@ export function setLayout(doc: Y.Doc, layout: Layout) {
   });
 }
 
-/* ---------- B: głosowanie kropkami ---------- */
+/* ---------- Dot voting ---------- */
 
 const voteKey = (noteId: string, participant: string) => `${noteId}|${participant}`;
 
@@ -115,7 +116,7 @@ export function setVoting(doc: Y.Doc, on: boolean, perPerson?: number) {
   });
 }
 
-/** Liczba głosów na każdą istniejącą karteczkę. */
+/** Votes per existing note; votes on deleted notes are ignored. */
 export function voteCounts(doc: Y.Doc): Map<string, number> {
   const notes = notesMap(doc);
   const counts = new Map<string, number>();
@@ -126,7 +127,6 @@ export function voteCounts(doc: Y.Doc): Map<string, number> {
   return counts;
 }
 
-/** Karteczki, na które głosował dany uczestnik (tylko istniejące). */
 export function myVotes(doc: Y.Doc, participant: string): Set<string> {
   const notes = notesMap(doc);
   const mine = new Set<string>();
@@ -139,7 +139,7 @@ export function myVotes(doc: Y.Doc, participant: string): Set<string> {
 
 export const votesLeft = (doc: Y.Doc, participant: string) => votesPerPerson(doc) - myVotes(doc, participant).size;
 
-/** Kliknięcie karteczki w trybie głosowania: dodaje albo zabiera głos. false, gdy nie wolno. */
+/** Adds or removes our vote; false when voting is off or no votes are left. */
 export function toggleVote(doc: Y.Doc, noteId: string, participant: string): boolean {
   if (!isVoting(doc) || !notesMap(doc).has(noteId)) return false;
   const key = voteKey(noteId, participant);
@@ -156,10 +156,7 @@ export function clearVotes(doc: Y.Doc) {
   doc.transact(() => votesMap(doc).clear());
 }
 
-/**
- * Układa karteczki od najwięcej głosów: w Retro w każdej kolumnie od góry,
- * na wolnej tablicy w siatce. Jedna transakcja z LOCAL_ORIGIN, więc da się cofnąć.
- */
+/** Orders notes by votes, per column in retro or as a grid otherwise; one undoable step. */
 export function sortByVotes(doc: Y.Doc) {
   const counts = voteCounts(doc);
   const entries = [...notesMap(doc).entries()];
@@ -186,9 +183,8 @@ export function sortByVotes(doc: Y.Doc) {
   }, LOCAL_ORIGIN);
 }
 
-/* ---------- C: minutnik ---------- */
+/* ---------- Timer ---------- */
 
-/** Minutnik trzyma czas końca, a nie „tyka” w dokumencie: każdy klient liczy sam. */
 export function getTimer(doc: Y.Doc): TimerState {
   const t = timerMap(doc);
   return {
@@ -216,7 +212,7 @@ export function setTimerMinutes(doc: Y.Doc, minutes: number) {
 
 export function startTimer(doc: Y.Doc, now = Date.now()) {
   const t = getTimer(doc);
-  const left = timeLeft(t, now) || t.durationMs; // po upływie czasu start liczy od nowa
+  const left = timeLeft(t, now) || t.durationMs; // restart after the time ran out
   doc.transact(() => {
     timerMap(doc).set("endsAt", now + left);
     timerMap(doc).set("remainingMs", null);
@@ -238,7 +234,7 @@ export function resetTimer(doc: Y.Doc) {
   });
 }
 
-/* ---------- D: eksport ---------- */
+/* ---------- Export ---------- */
 
 type ExportNote = { id: string; text: string; votes: number; x: number; y: number; color: string; column: string | null };
 
@@ -252,7 +248,7 @@ export function exportNotes(doc: Y.Doc): ExportNote[] {
       votes: counts.get(id) ?? 0,
       x: (m.get("x") as number) ?? 0,
       y: (m.get("y") as number) ?? 0,
-      color: (m.get("color") as string) ?? "#fff3a3",
+      color: safeColor(m.get("color"), "#fff3a3"),
       column: (m.get("column") as string | null) ?? null,
     }));
 }
@@ -262,7 +258,7 @@ const mdLine = (n: ExportNote) => {
   return `- ${text}${n.votes ? ` — ${"●".repeat(n.votes)} ${n.votes}` : ""}`;
 };
 
-/** Markdown: kolumny jako sekcje, karteczki od najwięcej głosów. */
+/** Columns become sections; notes are ordered by votes. */
 export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string {
   const notes = exportNotes(doc).sort((a, b) => b.votes - a.votes || a.y - b.y || a.x - b.x);
   const out = [`# Tablica „${room}” — ${date.toLocaleDateString("pl-PL")}`, ""];
@@ -283,7 +279,7 @@ export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string 
   return out.join("\n");
 }
 
-// --- Grupowanie przez AI ---
+/* ---------- AI grouping ---------- */
 
 export type AiGroup = { title: string; noteIds: string[] };
 const GROUP_COLORS = ["#eef7ee", "#fdeeee", "#eef3fd", "#fdf6e3", "#f3eefd", "#eefaf9", "#fbeef6", "#f2f2ee"];
@@ -295,10 +291,9 @@ export function clearAiSummary(doc: Y.Doc) {
 }
 
 /**
- * Stosuje propozycję AI: układ Retro z kolumną na każdy temat, karteczki
- * ułożone w swoich kolumnach, podsumowanie w meta (trafia do eksportu).
- * Jedna transakcja z LOCAL_ORIGIN, więc „Cofnij” przywraca poprzedni stan.
- * Karteczki usunięte w międzyczasie są pomijane, a nowe zostają na swoim miejscu.
+ * Applies an AI proposal as one undoable step: retro layout with a column per topic,
+ * notes stacked in their columns, summary stored in meta. Notes deleted in the
+ * meantime are skipped; notes added in the meantime stay where they are.
  */
 export function applyGrouping(doc: Y.Doc, groups: AiGroup[], summary: string) {
   const notes = notesMap(doc);
@@ -328,7 +323,6 @@ export function applyGrouping(doc: Y.Doc, groups: AiGroup[], summary: string) {
         m.set("y", col.y + COL_HEADER + 8 + j * NOTE_STEP_Y);
       });
     });
-    // Karteczki spoza propozycji (np. dodane w trakcie) odpinamy od usuniętych kolumn.
     const grouped = new Set(live.flatMap((g) => g.ids));
     for (const [id, m] of notes.entries()) if (!grouped.has(id) && m.get("column")) m.set("column", null);
     if (summary.trim()) meta(doc).set("aiSummary", summary.trim());

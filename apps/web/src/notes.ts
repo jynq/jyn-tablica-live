@@ -1,10 +1,8 @@
 import * as Y from "yjs";
 
 /**
- * Model karteczek w Y.Doc: mapa "notes" → id → Y.Map z polami
- * x, y, color, z (kolejność nakładania), text (Y.Text), author.
- * Wszystkie lokalne zmiany idą z originem LOCAL_ORIGIN, żeby
- * Y.UndoManager cofał tylko nasze własne edycje, a nie cudze.
+ * Notes live in the "notes" map: id → Y.Map { x, y, z, color, author, text: Y.Text, column }.
+ * Local edits use LOCAL_ORIGIN so the UndoManager only reverts our own changes.
  */
 export const LOCAL_ORIGIN = "tablica:local";
 
@@ -14,6 +12,11 @@ export const NOTE_MIN_HEIGHT = 150;
 
 export type Note = { id: string; x: number; y: number; z: number; color: string; author: string; text: Y.Text; column: string | null };
 
+const HEX_COLOR = /^#[0-9a-f]{3,8}$/i;
+
+/** Colours are written by other clients and end up in inline styles, so only hex values pass. */
+export const safeColor = (value: unknown, fallback: string) => (typeof value === "string" && HEX_COLOR.test(value) ? value : fallback);
+
 export const getNotes = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("notes");
 
 export function readNote(id: string, m: Y.Map<unknown>): Note {
@@ -22,7 +25,7 @@ export function readNote(id: string, m: Y.Map<unknown>): Note {
     x: (m.get("x") as number) ?? 0,
     y: (m.get("y") as number) ?? 0,
     z: (m.get("z") as number) ?? 0,
-    color: (m.get("color") as string) ?? NOTE_COLORS[0],
+    color: safeColor(m.get("color"), NOTE_COLORS[0]),
     author: (m.get("author") as string) ?? "",
     text: m.get("text") as Y.Text,
     column: (m.get("column") as string | null) ?? null,
@@ -55,7 +58,6 @@ export function addNote(doc: Y.Doc, opts: { x: number; y: number; color?: string
   return id;
 }
 
-/** Przesuwa karteczkę; `column` (Retro) przypina ją do kolumny, w której ją upuszczono. */
 export function moveNote(doc: Y.Doc, id: string, x: number, y: number, column?: string | null) {
   const m = getNotes(doc).get(id);
   if (!m) return;
@@ -76,10 +78,7 @@ export function deleteNote(doc: Y.Doc, id: string) {
   doc.transact(() => getNotes(doc).delete(id), LOCAL_ORIGIN);
 }
 
-/**
- * Cofnij/ponów obejmuje tylko zmiany z LOCAL_ORIGIN, czyli nasze własne:
- * karteczki, kolumny i ustawienia tablicy (np. zastosowane grupowanie AI).
- */
+/** Undo covers our own changes to notes, columns and board settings (e.g. an applied AI grouping). */
 export function createUndoManager(doc: Y.Doc) {
   return new Y.UndoManager([getNotes(doc), doc.getArray("columns"), doc.getMap("meta")], {
     trackedOrigins: new Set([LOCAL_ORIGIN]),

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { createRoom, joinRoom } from "./api";
+import { Brand } from "./Brand";
 import { DEMO_PASSWORD, DEMO_ROOM, ROOM_ID, roomFromInput } from "./room";
 
 const go = (room: string) => window.location.assign(`/r/${room}`);
@@ -86,6 +87,7 @@ export function Home() {
   return (
     <main className="home">
       <header className="home-head">
+        <Brand />
         <h1>Tablica Live</h1>
         <p>Wspólna tablica z karteczkami do retrospektyw i burz mózgów. Kilka osób naraz, kursory na żywo, bez zakładania kont.</p>
       </header>
@@ -98,13 +100,15 @@ export function Home() {
   );
 }
 
-/** Ekran hasła, gdy ktoś wchodzi prosto na /r/:id bez ważnej sesji. */
 export function JoinRoom({ room, onJoined, notice }: { room: string; onJoined: () => void; notice?: string }) {
   const { busy, error, run } = useSubmit();
   const isDemo = room === DEMO_ROOM;
   const [password, setPassword] = useState(isDemo ? DEMO_PASSWORD : "");
   return (
     <main className="home">
+      <header className="home-head join-head">
+        <Brand />
+      </header>
       <form className="card card-join" onSubmit={(e) => run(e, async () => { await joinRoom(room, password); onJoined(); })}>
         <h2>Pokój <code>{room}</code></h2>
         {notice && <p className="muted">{notice}</p>}

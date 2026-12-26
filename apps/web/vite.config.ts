@@ -1,8 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-// W dev Vite przekazuje WebSockety /parties/* do `wrangler dev` na :8787,
-// więc klient łączy się zawsze z własnym hostem (tak jak po wdrożeniu).
+// In dev, API calls and room sockets are proxied to `wrangler dev`, so the client always talks to its own origin.
 export default defineConfig({
   plugins: [react()],
   server: {

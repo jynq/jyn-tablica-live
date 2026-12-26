@@ -6,7 +6,7 @@ import type { Peer, Point } from "./presence";
 type Props = {
   note: Note;
   autoFocus?: boolean;
-  /** Pozycja w trakcie przeciągania: nasza lub cudza (z Awareness). */
+  /** Position while being dragged, by us or by a peer (from awareness). */
   dragPos: Point | null;
   remoteDrag: boolean;
   editors: Peer[];
@@ -16,7 +16,6 @@ type Props = {
   onColor: (id: string, color: string) => void;
   onDelete: (id: string) => void;
   onEditing: (id: string | null) => void;
-  /** Głosowanie: liczba głosów, czy mamy tu swój głos, czy tryb głosowania jest włączony. */
   votes: number;
   myVote: boolean;
   voting: boolean;
@@ -35,7 +34,7 @@ export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBo
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      /* wskaźnik już nieaktywny — przeciąganie zadziała bez przechwycenia */
+      /* pointer already gone; dragging still works without capture */
     }
     e.preventDefault();
   };

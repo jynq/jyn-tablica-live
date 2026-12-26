@@ -1,4 +1,3 @@
-/** Wejście do pokoju: hasło → token (24 h) trzymany w localStorage per pokój. */
 type Session = { token: string; expiresAt: number };
 
 const key = (room: string) => `tablica-live:session:${room}`;
@@ -6,10 +5,10 @@ const key = (room: string) => `tablica-live:session:${room}`;
 export function getSession(room: string): Session | null {
   try {
     const s = JSON.parse(localStorage.getItem(key(room)) ?? "null") as Session | null;
-    // minuta zapasu, żeby nie łączyć się tokenem, który zaraz wygaśnie
+    // A minute of margin so we never connect with a token about to expire.
     if (s && typeof s.token === "string" && s.expiresAt > Date.now() + 60_000) return s;
   } catch {
-    /* uszkodzony wpis */
+    /* corrupted entry */
   }
   localStorage.removeItem(key(room));
   return null;
@@ -43,7 +42,7 @@ export async function createRoom(room: string, password: string): Promise<Sessio
   return store(room, await call("/api/rooms", { method: "POST", body: JSON.stringify({ name: room, password }) }));
 }
 
-/** false, gdy serwer odrzuca token (wygasł albo zmienił się sekret). null przy braku sieci. */
+/** False when the server rejects the token, null when the network failed. */
 export async function checkSession(room: string, token: string): Promise<boolean | null> {
   try {
     const res = await fetch(`/api/rooms/${room}/session`, { headers: { authorization: `Bearer ${token}` } });
@@ -65,7 +64,6 @@ export async function fetchHistory(room: string, token: string): Promise<import(
 
 export type AiProposal = { groups: { title: string; noteIds: string[] }[]; summary: string; model: string; roomLeft?: number };
 
-/** Propozycja grupowania od AI (serwer sam czyta karteczki z pokoju). */
 export async function aiGroup(room: string, token: string): Promise<AiProposal> {
   return (await call(`/api/rooms/${room}/ai/group`, { method: "POST", headers: { authorization: `Bearer ${token}` } })) as unknown as AiProposal;
 }

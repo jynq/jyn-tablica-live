@@ -41,10 +41,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): strin
   return lines;
 }
 
-/**
- * PNG tablicy rysowany od zera na canvasie z danych w Y.Doc (bez zrzutu DOM
- * i bez dodatkowych bibliotek): kolumny, karteczki z tekstem i głosami.
- */
+/** Draws the board from the Y.Doc onto a canvas (no DOM capture, no extra libraries). */
 export function downloadPng(doc: Y.Doc, room: string) {
   const scale = 2;
   const notes = exportNotes(doc);
@@ -58,8 +55,9 @@ export function downloadPng(doc: Y.Doc, room: string) {
 
   const maxX = Math.max(400, ...sized.map((n) => n.x + 200), ...columns.map((c) => c.x + c.w));
   const maxY = Math.max(300, ...sized.map((n) => n.y + n.h), ...columns.map((c) => c.y + Math.min(c.h, Math.max(400, ...sized.filter((n) => n.column === c.id).map((n) => n.y + n.h - c.y + 20)))));
-  const W = maxX + 40;
-  const H = maxY + 40;
+  // Browsers refuse canvases beyond ~16k px per side; anything further away is cropped.
+  const W = Math.min(maxX + 40, 8000);
+  const H = Math.min(maxY + 40, 8000);
   const canvas = document.createElement("canvas");
   canvas.width = W * scale;
   canvas.height = H * scale;

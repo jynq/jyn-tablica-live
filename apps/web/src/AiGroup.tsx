@@ -5,10 +5,7 @@ import { applyGrouping, clearAiSummary, getAiSummary } from "./meeting";
 import { listNotes } from "./notes";
 import { useYValue } from "./useY";
 
-/**
- * „✨ Pogrupuj”: AI proponuje tematy i podsumowanie, a tablica zmienia się
- * dopiero po „Zastosuj” (jedna zmiana, którą „Cofnij” odwraca w całości).
- */
+/** AI proposes topics and a summary; the board changes only on "Zastosuj", as one undoable step. */
 export function AiGroup({ doc, room, token }: { doc: Y.Doc; room: string; token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

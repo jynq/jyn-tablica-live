@@ -8,7 +8,7 @@ const fmt = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** Krótki sygnał z Web Audio (bez plików); cichy, gdy przeglądarka blokuje dźwięk. */
+/** Short Web Audio beep; silent when the browser blocks audio. */
 function beep() {
   try {
     const ctx = new AudioContext();
@@ -25,14 +25,11 @@ function beep() {
     });
     setTimeout(() => ctx.close(), 1200);
   } catch {
-    /* brak dźwięku — zostaje sygnał wizualny */
+    /* no audio, the visual signal remains */
   }
 }
 
-/**
- * Wspólny minutnik. W dokumencie jest tylko czas końca (albo pozostały czas
- * na pauzie); każdy klient sam odlicza do niego, więc nic nie „tyka” w sieci.
- */
+/** The document stores only the end time (or the time left while paused); each client counts down locally. */
 export function Timer({ doc }: { doc: Y.Doc }) {
   const timer = useYValue([doc.getMap("timer")], () => getTimer(doc));
   const [now, setNow] = useState(Date.now());
@@ -47,7 +44,7 @@ export function Timer({ doc }: { doc: Y.Doc }) {
     return () => clearInterval(id);
   }, [timer.endsAt]);
 
-  // Sygnał raz na dany koniec — tylko u tych, którzy byli w pokoju, gdy czas minął.
+  // Beep once per end time, and only for clients present when it ended.
   useEffect(() => {
     if (timer.endsAt === null) {
       setEnded(false);

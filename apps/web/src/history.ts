@@ -1,13 +1,9 @@
 import * as Y from "yjs";
 
 /**
- * Odtwarzanie historii pokoju. Serwer zwraca wiersze { ts, kind, data(base64) }:
- * na początku migawka (stan sprzed historii albo po kompaktowaniu), potem
- * połączone aktualizacje Yjs z kilku sekund pracy. Stan w chwili kroku i to
- * suma aktualizacji 0..i nałożona na pusty Y.Doc, osobny od żywej tablicy.
- *
- * Oś odtwarzania pomija długie przerwy: odstęp między krokami liczymy najwyżej
- * jako MAX_GAP_MS, żeby godzina ciszy nie znaczyła godziny czekania.
+ * Room history replay. The server returns rows { ts, kind, data (base64) }: a snapshot first,
+ * then merged Yjs updates. The state at step i is updates 0..i applied to a fresh Y.Doc,
+ * separate from the live board. Gaps between steps count as at most MAX_GAP_MS of playback.
  */
 export type HistoryRow = { ts: number; kind: "snapshot" | "update"; data: string };
 export type Step = { ts: number; at: number; update: Uint8Array };
@@ -31,7 +27,7 @@ export function buildTimeline(rows: HistoryRow[]): { steps: Step[]; duration: nu
   return { steps, duration: at };
 }
 
-/** Ostatni krok, który już się „wydarzył” w chwili odtwarzania `at` (-1 przed pierwszym). */
+/** Last step reached at playback time `at`, or -1 before the first one. */
 export function stepIndexAt(steps: Step[], at: number): number {
   let lo = 0;
   let hi = steps.length - 1;
@@ -46,7 +42,7 @@ export function stepIndexAt(steps: Step[], at: number): number {
   return found;
 }
 
-/** Ostatni krok o czasie rzeczywistym <= ts (do pytań „jak wyglądała tablica o 15:20”). */
+/** Last step with a real timestamp <= ts. */
 export function stepIndexAtTime(steps: Step[], ts: number): number {
   let found = -1;
   steps.forEach((s, i) => {
@@ -55,15 +51,12 @@ export function stepIndexAtTime(steps: Step[], ts: number): number {
   return found;
 }
 
-/**
- * Podgląd do odtwarzania: idzie do przodu przyrostowo, a przy cofnięciu
- * suwaka buduje dokument od nowa (setki kroków to ułamek sekundy).
- */
+/** Applies steps incrementally going forward and rebuilds from scratch when seeking back. */
 export class ReplayDoc {
   doc = new Y.Doc();
   applied = -1;
   private steps: Step[];
-  // Bez „constructor(private steps)”: Node uruchamia ten plik w teście z samym usuwaniem typów.
+  // No parameter property: Node runs this file in the test with type stripping only.
   constructor(steps: Step[]) {
     this.steps = steps;
   }

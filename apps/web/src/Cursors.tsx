@@ -1,10 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Peer } from "./presence";
 
-/**
- * Kursor drugiej osoby. Pozycje przychodzą co ~50 ms, więc między nimi
- * płynnie dociągamy kursor do celu (wygładzanie wykładnicze w rAF).
- */
+/** Peer positions arrive every ~50 ms; the cursor eases towards each one with exponential smoothing. */
 function Cursor({ peer }: { peer: Peer }) {
   const el = useRef<HTMLDivElement>(null);
   const pos = useRef<{ x: number; y: number } | null>(null);

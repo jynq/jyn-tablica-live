@@ -1,6 +1,6 @@
 import * as Y from "yjs";
 
-/** Przykładowe karteczki w pokoju demo (ten sam kształt co apps/web/src/notes.ts). */
+/** Sample notes of the demo room, in the shape defined by apps/web/src/notes.ts. */
 const DEMO_NOTES = [
   { x: 80, y: 80, color: "#cdeccf", text: "👋 Cześć! To jest wspólna tablica.\nOtwórz ją w drugiej karcie albo na telefonie." },
   { x: 320, y: 80, color: "#fff3a3", text: "Dwuklik w puste miejsce dodaje karteczkę." },
@@ -14,7 +14,6 @@ export function seedDemo(doc: Y.Doc) {
   const notes = doc.getMap<Y.Map<unknown>>("notes");
   doc.transact(() => {
     for (const key of [...notes.keys()]) notes.delete(key);
-    // tryb spotkania (apps/web/src/meeting.ts): układ, kolumny, głosy i minutnik wracają do zera
     doc.getMap("meta").clear();
     doc.getMap("votes").clear();
     doc.getMap("timer").clear();

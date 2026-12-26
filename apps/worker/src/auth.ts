@@ -1,10 +1,8 @@
 /**
- * Hasła i tokeny bez zależności — wyłącznie Web Crypto.
+ * Passwords and tokens with Web Crypto only.
  *
- * - Hasło: PBKDF2-SHA256 z losową 16-bajtową solą. Workers pozwalają na
- *   najwyżej 100 000 iteracji, więc tyle używamy.
- * - Token: `<payload base64url>.<HMAC-SHA256 base64url>`, payload to
- *   { r: pokój, exp: koniec ważności w ms }. Ważny 24 h.
+ * - Password: PBKDF2-SHA256 with a random 16-byte salt; 100 000 iterations is the Workers maximum.
+ * - Token: `<payload base64url>.<HMAC-SHA256 base64url>`, payload `{ r: room, exp: ms }`, valid for 24 h.
  */
 const PBKDF2_ITERATIONS = 100_000;
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -28,7 +26,7 @@ export async function hashPassword(password: string, salt: Uint8Array): Promise<
   return new Uint8Array(bits);
 }
 
-/** Porównanie w stałym czasie, żeby nie zdradzać długości wspólnego prefiksu. */
+/** Constant-time comparison. */
 export function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -46,7 +44,7 @@ export async function signToken(secret: string, room: string, now = Date.now()) 
   return { token: `${payload}.${toB64url(sig)}`, expiresAt: exp };
 }
 
-/** true tylko dla tokenu z poprawnym podpisem, dla tego pokoju i niewygasłego. */
+/** True only for a correctly signed, unexpired token issued for this room. */
 export async function verifyToken(secret: string, token: string | null, room: string, now = Date.now()): Promise<boolean> {
   if (!token) return false;
   const [payload, sig] = token.split(".");

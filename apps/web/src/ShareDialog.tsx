@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { encode } from "uqr";
 import { DEMO_PASSWORD, DEMO_ROOM, roomUrl } from "./room";
 
-/** QR jako jedna ścieżka SVG (bez innerHTML): każdy ciemny moduł to kwadrat 1×1. */
+/** QR code as a single SVG path, one 1×1 square per dark module. */
 function QrCode({ text }: { text: string }) {
   const { size, path } = useMemo(() => {
     const qr = encode(text, { ecc: "M", border: 2 });

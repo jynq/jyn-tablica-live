@@ -1,4 +1,3 @@
-/** Losowe imię i kolor użytkownika, pamiętane w localStorage. */
 export type User = { name: string; color: string };
 
 const ADJ = ["Szybki", "Cichy", "Wesoły", "Sprytny", "Dzielny", "Śpiący", "Bystry", "Zwinny", "Rudy", "Mądry"];
@@ -13,7 +12,7 @@ export function loadUser(): User {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (saved && typeof saved.name === "string" && typeof saved.color === "string") return saved;
   } catch {
-    /* uszkodzony wpis — losujemy od nowa */
+    /* corrupted entry, pick a new one */
   }
   const user = { name: `${pick(ADJ)} ${pick(ANIMALS)}`, color: pick(USER_COLORS) };
   localStorage.setItem(KEY, JSON.stringify(user));
@@ -24,7 +23,7 @@ export function saveUser(user: User) {
   localStorage.setItem(KEY, JSON.stringify(user));
 }
 
-/** Stały identyfikator uczestnika (do głosów): losowy, w localStorage tej przeglądarki. */
+/** Stable per-browser participant id, used for votes. */
 export function getParticipantId(): string {
   const key = "tablica-live:participant";
   let id = localStorage.getItem(key);

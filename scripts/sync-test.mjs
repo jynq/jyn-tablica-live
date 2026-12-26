@@ -1,24 +1,18 @@
-// Test synchronizacji: dwóch niezależnych klientów Yjs łączy się z tym samym
-// pokojem przez WebSocket (przez proxy Vite → wrangler dev), sprawdzamy, że
-// zmiana z A dociera do B i odwrotnie, a po rozłączeniu wszystkich i ponownym
-// połączeniu świeżego klienta stan jest zachowany (zapis do SQLite w DO).
+// End-to-end sync test: independent Yjs clients connect to a fresh password room
+// and check access control, live sync, persistence and every board feature.
 //
-// Każdy przebieg zakłada nowy pokój z hasłem (POST /api/rooms) i łączy się
-// tokenem; najpierw sprawdza, że bez tokenu / ze złym hasłem nie da się wejść.
-//
-// Użycie: npm run dev (w innym terminalu), potem npm run test:sync
+// Usage: `npm run dev` in another terminal, then `npm run test:sync`
 //   HOST=localhost:5317 npm run test:sync
-//   ROOM=moj-pokoj PASSWORD=haslo CHECK="oczekiwany tekst" npm run test:sync
-//     — tylko sprawdza stan istniejącego pokoju (np. po restarcie dev)
+//   ROOM=my-room PASSWORD=secret CHECK="expected text" npm run test:sync   (only checks an existing room)
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
-// Ten sam moduł, którego używa aplikacja (Node uruchamia .ts bez kompilacji).
+// The app's own modules; Node runs the .ts files with type stripping.
 import { addNote, createUndoManager, deleteNote, listNotes, moveNote, setNoteColor, LOCAL_ORIGIN } from "../apps/web/src/notes.ts";
 import * as M from "../apps/web/src/meeting.ts";
 import { buildTimeline, ReplayDoc, stepIndexAt, stepIndexAtTime } from "../apps/web/src/history.ts";
 
 const HOST = process.env.HOST ?? "localhost:5317";
-// Lokalnie http/ws, na publicznym adresie https/wss (np. HOST=jyn-tablica-live.….workers.dev).
+// http/ws locally, https/wss for a public host.
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(HOST);
 const HTTP = LOCAL ? "http" : "https";
 const WS = LOCAL ? "ws" : "wss";
@@ -34,7 +28,7 @@ async function api(path, { method = "GET", body, token, ip } = {}) {
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
-      // Lokalnie możemy udawać różne IP; na Cloudflare ten nagłówek ustawia sama sieć.
+      // Only honoured locally; on Cloudflare the network sets this header.
       ...(ip ? { "cf-connecting-ip": ip } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -42,7 +36,7 @@ async function api(path, { method = "GET", body, token, ip } = {}) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-/** Surowy WebSocket: "open" gdy serwer wpuścił, "rejected" gdy odrzucił. */
+/** Raw WebSocket: resolves "open" when accepted, "rejected" otherwise. */
 function rawConnect(room, token) {
   const url = `${WS}://${HOST}/parties/tablica/${room}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   return new Promise((resolve) => {
@@ -58,7 +52,7 @@ function client(name, room = ROOM, token = TOKEN) {
   const doc = new Y.Doc();
   const provider = new YProvider(HOST, room, doc, {
     party: "tablica",
-    disableBc: true, // bez BroadcastChannel — tylko przez serwer
+    disableBc: true, // sync through the server only
     params: { token },
   });
   return { name, doc, text: doc.getText("notatka"), provider };
@@ -112,7 +106,7 @@ async function main() {
   await waitFor(() => a.text.toString() === "Cześć z A i z B", "A widzi tekst B");
   ok("zmiana z B widoczna w A");
 
-  // równoległe edycje — CRDT musi je połączyć identycznie u obu
+  // Concurrent edits must converge to the same text on both clients.
   a.text.insert(0, "[A] ");
   b.text.insert(b.text.length, " [B]");
   await waitFor(() => a.text.toString() === b.text.toString() && a.text.toString().includes("[A]") && a.text.toString().includes("[B]"), "zbieżność");
@@ -122,7 +116,7 @@ async function main() {
   close(a);
   close(b);
   ok("A i B rozłączone");
-  await new Promise((r) => setTimeout(r, 2500)); // onSave przy opróżnieniu pokoju + debounce
+  await new Promise((r) => setTimeout(r, 2500)); // wait for the debounced save after everyone left
 
   const c = client("C");
   await synced(c);
@@ -135,6 +129,7 @@ async function main() {
   await testMeeting();
   await testHistory();
   if (LOCAL) await testAi();
+  await testHardening();
   await testDemo();
   await testRateLimit();
 
@@ -146,7 +141,6 @@ function expect(cond, msg) {
   ok(msg);
 }
 
-// Dostęp z hasłem: pokój, token HMAC i odrzucanie WebSocketa w Workerze.
 async function testAccess() {
   console.log("Dostęp z hasłem:");
   const created = await api("/api/rooms", { method: "POST", body: { name: ROOM, password: PASSWORD } });
@@ -176,7 +170,6 @@ async function testAccess() {
   expect((await api(`/api/rooms/${ROOM}/session`)).status === 401, "sprawdzenie sesji bez tokenu: 401");
 }
 
-// Tryb spotkania: układ Retro z kolumnami, głosowanie kropkami i wspólny minutnik.
 async function testMeeting() {
   const a = client("A");
   const b = client("B");
@@ -253,7 +246,6 @@ async function testMeeting() {
   close(b);
 }
 
-// Odtwarzanie: historia aktualizacji w SQLite pokoju, dostęp tylko z tokenem, stan w chwili T.
 async function testHistory() {
   console.log("\nOdtwarzanie (historia):");
   const room = `${ROOM}-hist`;
@@ -292,7 +284,7 @@ async function testHistory() {
   expect(listNotes(a.doc).find((n) => n.id === id).text.toString() === "wersja 2", "odtwarzanie nie zmienia żywej tablicy");
 
   if (LOCAL) {
-    // Kompaktowanie: >600 osobnych wierszy (każde pobranie historii dopisuje zaległe zmiany).
+    // Over 600 separate rows: every history request flushes pending updates as a new row.
     for (let i = 0; i < 620; i++) {
       text.insert(text.length, i % 10 === 0 ? "\n" : ".");
       await sleep(8);
@@ -309,7 +301,7 @@ async function testHistory() {
   close(a);
 }
 
-// Grupowanie AI z atrapą (AI_MOCK=1 w .dev.vars): nie zużywa limitu Workers AI.
+// Runs against the AI mock (AI_MOCK=1 in .dev.vars), so no Workers AI quota is used.
 async function testAi() {
   console.log("\nGrupowanie AI (atrapa):");
   const room = `${ROOM}-ai`;
@@ -350,7 +342,7 @@ async function testAi() {
   expect(M.getLayout(b.doc) === "free" && !M.getAiSummary(b.doc) && listNotes(b.doc).every((n) => n.column === null), "„Cofnij” przywraca poprzedni układ w całości");
   undo.destroy();
 
-  // Limit na pokój: 5 na godzinę (jedno udane wywołanie już było; 401 i 400 nie liczą się do limitu).
+  // One successful call so far; 401 and 400 responses do not count towards the hourly limit of 5.
   const statuses = [];
   for (let i = 0; i < 5; i++) statuses.push((await group(token)).status);
   expect(statuses.join(",") === "200,200,200,200,429", `limit pokoju: ${statuses.join(",")}`);
@@ -360,7 +352,27 @@ async function testAi() {
   close(b);
 }
 
-// Limit prób: 10/min na IP+pokój (Rate Limiting binding) i 20 błędnych haseł / 10 min na pokój (Durable Object).
+async function testHardening() {
+  console.log("\nOdporność (z przeglądu kodu):");
+  const name = `${ROOM}-race`;
+  const both = await Promise.all([1, 2].map((i) => api("/api/rooms", { method: "POST", body: { name, password: PASSWORD }, ip: `10.9.0.${i}` })));
+  const statuses = both.map((r) => r.status).sort().join(",");
+  expect(statuses === "201,409", `dwa równoczesne założenia tego samego pokoju: ${statuses} (bez 500)`);
+
+  const long = "x".repeat(201);
+  expect((await api("/api/rooms", { method: "POST", body: { name: `${ROOM}-long`, password: long } })).status === 400, "hasło dłuższe niż 200 znaków: 400");
+  expect((await api(`/api/rooms/${ROOM}/join`, { method: "POST", body: { password: long } })).status === 401, "wejście z hasłem > 200 znaków: 401 bez liczenia PBKDF2");
+
+  const doc = new Y.Doc();
+  const id = addNote(doc, { x: 0, y: 0, author: "test", text: "kolor" });
+  doc.getMap("notes").get(id).set("color", "url(https://example.invalid/track.png)");
+  expect(listNotes(doc)[0].color === "#fff3a3", "kolor spoza #hex z dokumentu nie trafia do stylu");
+  M.setLayout(doc, "retro");
+  doc.getArray("columns").get(0).set("color", "red; background-image: url(x)");
+  expect(M.listColumns(doc)[0].color === "#f2f2ee", "to samo dla koloru kolumny");
+}
+
+// 10/min per IP and room (Rate Limiting binding) and 20 wrong passwords per 10 min per room (Durable Object).
 async function testRateLimit() {
   console.log("\nLimit prób hasła:");
   const room = `${ROOM}-limit`;
@@ -368,8 +380,7 @@ async function testRateLimit() {
   if (created.status !== 201) throw new Error(`nie udało się założyć pokoju do testu limitu: ${created.status}`);
 
   if (!LOCAL) {
-    // Na Cloudflare IP ustawia sieć (nie da się go udawać), a limit jest przybliżony
-    // (liczniki per lokalizacja, ewentualnie spójne), więc sprawdzamy tylko, że 429 w ogóle się pojawia.
+    // In production the IP cannot be spoofed and counting is approximate, so only check that a 429 shows up.
     const statuses = [];
     for (let i = 0; i < 15; i++) statuses.push((await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" } })).status);
     expect(statuses.slice(0, 5).every((s) => s === 401), "pierwsze próby ze złym hasłem: 401");
@@ -387,13 +398,12 @@ async function testRateLimit() {
   const otherIp = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip: `${ip}9` });
   expect(otherIp.status === 200, "inny IP nadal może wejść z dobrym hasłem");
 
-  // Zgadywanie z wielu IP naraz: obiekt pokoju blokuje po 20 błędnych hasłach.
+  // Guessing from many IPs: the room object locks after 20 wrong passwords.
   for (let i = 0; i < 10; i++) await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" }, ip: `198.51.100.${i}` });
   const locked = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip: "192.0.2.77" });
   expect(locked.status === 429 && /błędnych haseł/.test(locked.data.error), "po 20 błędnych hasłach z różnych IP pokój chwilowo blokuje próby (429)");
 }
 
-// Pokój demo: jawne hasło, przykładowe karteczki, „Wyczyść demo”.
 async function testDemo() {
   console.log("\nPokój demo:");
   const join = await api("/api/rooms/demo/join", { method: "POST", body: { password: DEMO_PASSWORD } });
@@ -422,7 +432,6 @@ async function testDemo() {
   close(d);
 }
 
-// Obecność: kursor, reakcja i zniknięcie po rozłączeniu (Yjs Awareness).
 async function testAwareness() {
   console.log("\nObecność (Awareness):");
   const a = client("A");
@@ -452,7 +461,6 @@ async function testAwareness() {
   close(b);
 }
 
-// Karteczki: dodanie, wspólny tekst, przesunięcie, kolor, usunięcie i cofanie tylko własnych zmian.
 async function testNotes() {
   console.log("\nKarteczki (Y.Map):");
   const a = client("A");
@@ -460,7 +468,7 @@ async function testNotes() {
   await Promise.all([synced(a), synced(b)]);
   const note = (c, id) => listNotes(c.doc).find((n) => n.id === id);
   const undoA = createUndoManager(a.doc);
-  undoA.captureTimeout = 0; // każda zmiana osobnym krokiem cofania
+  undoA.captureTimeout = 0; // every change is its own undo step
 
   const id = addNote(a.doc, { x: 100, y: 120, author: "Test A", text: "Pomysł" });
   await waitFor(() => note(b, id)?.text.toString() === "Pomysł", "B widzi nową karteczkę");
@@ -479,7 +487,7 @@ async function testNotes() {
   await waitFor(() => note(a, id)?.color === "#c7e3ff", "A widzi kolor z B");
   ok("zmiana koloru z B widoczna w A");
 
-  undoA.undo(); // cofa przesunięcie A, ale nie kolor ani tekst B
+  undoA.undo(); // reverts A's move but not B's colour or text
   await waitFor(() => note(b, id)?.x === 100, "B widzi cofnięcie A");
   const nb = note(b, id);
   if (nb.color !== "#c7e3ff" || nb.text.toString() !== "Pomysł z B") throw new Error("cofnięcie A ruszyło zmiany B");

@@ -12,18 +12,17 @@ type Props = {
   awareness: Awareness;
   peers: Peer[];
   author: string;
-  /** Stały id uczestnika do głosów. */
   participant: string;
   toBoard: (e: PointerEvent | MouseEvent) => Point;
   onPointerMove: (e: PointerEvent) => void;
   onPointerLeave: () => void;
-  /** Karteczka, którą właśnie dodaliśmy — dostaje fokus, żeby od razu pisać. */
+  /** Note we just added; it gets focus so typing can start right away. */
   focusId: string | null;
   onAdded: (id: string) => void;
   children?: ReactNode;
 };
 
-/** Plansza z karteczkami. Re-render tylko przy zmianach struktury/pozycji, nie przy pisaniu. */
+/** Re-renders on structure and position changes only; typing is handled inside SharedTextarea. */
 export const Board = forwardRef<HTMLDivElement, Props>(function Board(
   { doc, awareness, peers, author, participant, toBoard, onPointerMove, onPointerLeave, focusId, onAdded, children },
   ref,
@@ -42,7 +41,6 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
   useEffect(() => {
     const map = getNotes(doc);
     const update = (events: Y.YEvent<any>[]) => {
-      // Zmiany samego tekstu obsługuje SharedTextarea — pomijamy je tutaj.
       if (events.some((ev) => ev.target === map || ev.target.parent === map)) setNotes(listNotes(doc));
     };
     setNotes(listNotes(doc));
@@ -50,7 +48,7 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
     return () => map.unobserveDeep(update);
   }, [doc]);
 
-  // Pozycja w trakcie przeciągania idzie tylko przez Awareness (najwyżej co 50 ms).
+  // While dragging, the position goes through awareness only; the document is updated on drop.
   const sendDrag = useMemo(
     () => throttle((drag: { id: string; x: number; y: number } | null) => setPresence(awareness, { drag }), 50),
     [awareness],
@@ -61,10 +59,9 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
     sendDrag(pos ? { id, ...pos } : null);
   };
   const onDrop = (id: string, pos: Point) => {
-    // do Y.Doc dopiero po puszczeniu; w Retro karteczka przypina się do kolumny pod jej środkiem
     const column = board.layout === "retro" ? columnAt(doc, pos.x + NOTE_WIDTH / 2, pos.y + 40) : undefined;
     const col = column ? board.columns.find((c) => c.id === column) : undefined;
-    moveNote(doc, id, col ? columnNoteX(col) : pos.x, pos.y, column); // w kolumnie: wyrównanie do jej środka
+    moveNote(doc, id, col ? columnNoteX(col) : pos.x, pos.y, column);
     setLocalDrag(null);
     sendDrag(null);
   };
@@ -77,7 +74,6 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
     onAdded(addNote(doc, { x, y, author, column: columnAt(doc, x + NOTE_WIDTH / 2, y + 40) }));
   };
 
-  // „+” w nagłówku kolumny: nowa karteczka pod ostatnią w tej kolumnie.
   const addToColumn = (col: Column) => {
     const inCol = notes.filter((n) => n.column === col.id);
     const y = inCol.length ? Math.max(...inCol.map((n) => n.y)) + 180 : col.y + COL_HEADER + 8;

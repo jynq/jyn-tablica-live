@@ -6,7 +6,6 @@ import { Timer } from "./Timer";
 import { AiGroup } from "./AiGroup";
 import { useYValue } from "./useY";
 
-/** Pasek trybu spotkania: układ, głosowanie kropkami, minutnik i eksport. */
 export function MeetingBar({ doc, room, participant, token }: { doc: Y.Doc; room: string; participant: string; token: string }) {
   const s = useYValue([doc.getMap("meta"), doc.getMap("votes"), doc.getMap("notes")], () => ({
     layout: getLayout(doc),

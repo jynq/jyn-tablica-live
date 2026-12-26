@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import * as Y from "yjs";
 
-/**
- * Prosty binding <textarea> ↔ Y.Text. Lokalną zmianę zamieniamy na
- * minimalną różnicę (wspólny prefiks/sufiks), żeby równoległe edycje
- * z innych kart łączyły się poprawnie, a kursor nie skakał.
- */
 type Props = {
   text: Y.Text;
   origin?: unknown;
-  className?: string;
+  className: string;
   placeholder?: string;
+  /** Enter blurs instead of inserting a newline. */
+  singleLine?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
   autoFocus?: boolean;
   readOnly?: boolean;
 };
 
-export function SharedTextarea({ text, origin = null, className = "board", placeholder = "Napisz coś…", onFocus, onBlur, autoFocus, readOnly }: Props) {
+/**
+ * Binds a textarea to a Y.Text. Local edits become a minimal diff (common prefix and suffix)
+ * so concurrent edits merge cleanly, and remote edits shift the local selection.
+ */
+export function SharedTextarea({ text, origin = null, className, placeholder, singleLine, onFocus, onBlur, autoFocus, readOnly }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(() => text.toString());
 
@@ -30,7 +31,6 @@ export function SharedTextarea({ text, origin = null, className = "board", place
         setValue(next);
         return;
       }
-      // Przesuń zaznaczenie zgodnie z cudzą zmianą.
       let start = el.selectionStart;
       let end = el.selectionEnd;
       let index = 0;
@@ -82,8 +82,8 @@ export function SharedTextarea({ text, origin = null, className = "board", place
       onBlur={onBlur}
       autoFocus={autoFocus}
       readOnly={readOnly}
-      rows={className === "column-title" ? 1 : undefined}
-      onKeyDown={className === "column-title" ? (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } } : undefined}
+      rows={singleLine ? 1 : undefined}
+      onKeyDown={singleLine ? (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } } : undefined}
       placeholder={placeholder}
       spellCheck={false}
     />

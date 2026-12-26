@@ -7,7 +7,6 @@ import { getLayout, listColumns, voteCounts } from "./meeting";
 
 const SPEEDS = [1, 4, 16];
 
-/** Zawartość planszy w danej chwili — tylko do odczytu, z osobnego Y.Doc. */
 function ReplayBoard({ doc }: { doc: Y.Doc }) {
   const notes = listNotes(doc);
   const columns = getLayout(doc) === "retro" ? listColumns(doc) : [];
@@ -31,10 +30,7 @@ function ReplayBoard({ doc }: { doc: Y.Doc }) {
   );
 }
 
-/**
- * Odtwarzacz historii pokoju: suwak czasu, play/pauza i prędkość. Żywa tablica
- * dalej się synchronizuje w tle, a podgląd jest na osobnym dokumencie.
- */
+/** Read-only replay on a separate Y.Doc; the live board keeps syncing underneath. */
 export function Replay({ room, token, onExit }: { room: string; token: string; onExit: () => void }) {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [duration, setDuration] = useState(0);
@@ -57,7 +53,6 @@ export function Replay({ room, token, onExit }: { room: string; token: string; o
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [room, token]);
 
-  // Odtwarzanie: czas płynie speed× szybciej; na końcu pauza.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;

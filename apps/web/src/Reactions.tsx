@@ -3,10 +3,7 @@ import type { Peer, Reaction } from "./presence";
 
 type Flying = Reaction & { key: string };
 
-/**
- * Emoji wylatujące przy kursorze. Każda reakcja ma unikalne id, więc
- * wyświetlamy ją raz, nawet gdy stan Awareness przyjdzie ponownie.
- */
+/** Each reaction has a unique id, so it is shown once even when the same awareness state arrives again. */
 export function useFlyingReactions(peers: Peer[], own: Reaction | null) {
   const seen = useRef(new Set<string>());
   const [flying, setFlying] = useState<Flying[]>([]);
@@ -22,7 +19,7 @@ export function useFlyingReactions(peers: Peer[], own: Reaction | null) {
     if (fresh.length === 0) return;
     setFlying((f) => [...f, ...fresh]);
     const ids = new Set(fresh.map((f) => f.key));
-    // Bez sprzątania w cleanupie: efekt odpala się przy każdym ruchu kursora.
+    // No cleanup here: the effect re-runs on every cursor move and would cancel the timers.
     setTimeout(() => setFlying((f) => f.filter((x) => !ids.has(x.key))), 1600);
   }, [peers, own]);
 

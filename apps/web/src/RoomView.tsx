@@ -14,19 +14,19 @@ import { FlyingReactions, useFlyingReactions } from "./Reactions";
 import { PresenceBar } from "./PresenceBar";
 import { ShareDialog } from "./ShareDialog";
 import { Replay } from "./Replay";
+import { Brand } from "./Brand";
 
 const CURSOR_INTERVAL_MS = 50;
 
 type Props = {
   room: string;
   token: string;
-  /** Serwer odrzucił token (wygasł albo zmienił się sekret) — wracamy do ekranu hasła. */
+  /** The server rejected the token; go back to the password screen. */
   onExpired: () => void;
 };
 
 export function Room({ room, token, onExpired }: Props) {
-  // useState, nie useMemo: Fast Refresh przelicza useMemo przy edycji pliku i dawałby nowy, pusty dokument,
-  // podczas gdy provider (też w useState) trzymałby stary.
+  // useState rather than useMemo: Fast Refresh recomputes memos and would swap in an empty document.
   const [doc] = useState(() => new Y.Doc());
   const provider = useYProvider({ party: "tablica", room, doc, options: { params: { token } } });
   const awareness = provider.awareness;
@@ -34,6 +34,9 @@ export function Room({ room, token, onExpired }: Props) {
   const [me, setMe] = useState<User>(loadUser);
   const participant = useMemo(getParticipantId, []);
   const [ownReaction, setOwnReaction] = useState<Reaction | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [replaying, setReplaying] = useState(false);
+  const exitReplay = useCallback(() => setReplaying(false), []);
   const boardRef = useRef<HTMLDivElement>(null);
   const lastPoint = useRef<Point | null>(null);
   const peers = usePeers(awareness);
@@ -42,8 +45,7 @@ export function Room({ room, token, onExpired }: Props) {
   useEffect(() => {
     let checking = false;
     const onStatus = (e: { status: string }) => setStatus(e.status);
-    // Po każdym zamknięciu połączenia (także odrzuconym na starcie, gdy status zostaje
-    // „connecting”) sprawdzamy, czy serwer nie odrzuca tokenu — wtedy ponawianie nic nie da.
+    // A socket rejected at startup never reports "disconnected", so check the token on every close.
     const onClose = async () => {
       if (checking) return;
       checking = true;
@@ -58,9 +60,6 @@ export function Room({ room, token, onExpired }: Props) {
     };
   }, [provider, room, token, onExpired]);
 
-  const [sharing, setSharing] = useState(false);
-  const [replaying, setReplaying] = useState(false);
-  const exitReplay = useCallback(() => setReplaying(false), []);
 
   const clearDemo = async () => {
     if (!window.confirm("Przywrócić pokój demo do stanu początkowego? Zniknie wszystko, co dodano, u wszystkich osób.")) return;
@@ -75,7 +74,7 @@ export function Room({ room, token, onExpired }: Props) {
     setPresence(awareness, { user: me, cursor: null, reaction: null, drag: null, editing: null });
   }, [awareness, me]);
 
-  // Przy zamknięciu karty od razu kasujemy swój stan, żeby kursor znikł u innych.
+  // Clear our state on tab close so the cursor disappears for others immediately.
   useEffect(() => {
     const bye = () => awareness.setLocalState(null);
     window.addEventListener("pagehide", bye);
@@ -87,8 +86,7 @@ export function Room({ room, token, onExpired }: Props) {
     [awareness],
   );
 
-  // UndoManager tworzymy w efekcie (a nie w useMemo), bo StrictMode
-  // odpala cleanup między dwoma montowaniami i zniszczyłby współdzieloną instancję.
+  // Created in an effect: StrictMode runs cleanup between its two mounts and would destroy a memoized instance.
   const [undo, setUndo] = useState<Y.UndoManager | null>(null);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   useEffect(() => {
@@ -102,9 +100,8 @@ export function Room({ room, token, onExpired }: Props) {
     return () => u.destroy();
   }, [doc]);
 
-  // Cmd/Ctrl+Z i Cmd/Ctrl+Shift+Z (oraz Ctrl+Y) cofają tylko nasze zmiany — także w polu karteczki.
   useEffect(() => {
-    if (!undo) return;
+    if (!undo || replaying) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
       const key = e.key.toLowerCase();
@@ -115,7 +112,7 @@ export function Room({ room, token, onExpired }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo]);
+  }, [undo, replaying]);
 
   const [focusId, setFocusId] = useState<string | null>(null);
   const addAtCenter = () => {
@@ -144,7 +141,8 @@ export function Room({ room, token, onExpired }: Props) {
 
   const react = useCallback(
     (emoji: string) => {
-      const board = boardRef.current!;
+      const board = boardRef.current;
+      if (!board) return;
       const at = lastPoint.current ?? {
         x: Math.round(board.parentElement!.scrollLeft + board.parentElement!.clientWidth / 2),
         y: Math.round(board.parentElement!.scrollTop + board.parentElement!.clientHeight / 2),
@@ -156,11 +154,10 @@ export function Room({ room, token, onExpired }: Props) {
     [awareness],
   );
 
-  // Klawisze 1–6 wysyłają reakcję, o ile nie piszemy w polu tekstowym.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest("textarea, input, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.closest("textarea, input, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
       const i = Number(e.key) - 1;
       if (i >= 0 && i < REACTIONS.length) react(REACTIONS[i]);
     };
@@ -180,6 +177,7 @@ export function Room({ room, token, onExpired }: Props) {
   return (
     <main className="app">
       <header>
+        <Brand />
         <h1><a href="/" className="home-link">Tablica Live</a></h1>
         <span className="room">pokój: <code>{room}</code></span>
         <span className={`status status-${status}`} data-testid="status">
