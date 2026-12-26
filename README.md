@@ -1,10 +1,11 @@
 # Tablica Live
 
-Wspólna tablica edytowana na żywo przez kilka osób naraz. Otwierasz tę samą
-stronę w dwóch kartach (albo na dwóch komputerach) i widzisz, jak tekst
-synchronizuje się w czasie rzeczywistym.
+Wspólna tablica z karteczkami do retrospektyw i burz mózgów, edytowana na żywo
+przez kilka osób naraz. Otwierasz ten sam pokój w dwóch kartach (albo na
+telefonie) i widzisz kursory, karteczki i głosy innych w czasie rzeczywistym.
 
-**Na żywo: https://jyn-tablica-live.f87-lukasz.workers.dev**
+**Na żywo: https://jyn-tablica-live.f87-lukasz.workers.dev** (po następnym
+wdrożeniu także **https://tablica-live.jyn.com.pl**)
 
 **Pokój demo jest otwarty dla każdego: hasło `tablica-demo`.** Strona główna
 pokazuje je obok przycisku „Wejdź”.
@@ -210,7 +211,12 @@ npx wrangler secret put TOKEN_SECRET      # raz, losowy sekret (np. openssl rand
 cd ../.. && npm run deploy                # build klienta + wrangler deploy
 ```
 
-`DEMO_PASSWORD` i limit prób są w `apps/worker/wrangler.jsonc`.
+`DEMO_PASSWORD`, limity i model AI są w `apps/worker/wrangler.jsonc`.
+
+Własna domena: `routes` w `wrangler.jsonc` podpina Workera pod
+`tablica-live.jyn.com.pl` jako Custom Domain. Strefa `jyn.com.pl` jest na tym
+samym koncie Cloudflare, więc `wrangler deploy` sam zakłada wpis DNS i
+certyfikat. Adres `*.workers.dev` działa dalej (`workers_dev: true`).
 
 ## Inne polecenia
 
