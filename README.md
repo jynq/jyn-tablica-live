@@ -4,8 +4,8 @@ Wspólna tablica z karteczkami do retrospektyw i burz mózgów, edytowana na ży
 przez kilka osób naraz. Otwierasz ten sam pokój w dwóch kartach (albo na
 telefonie) i widzisz kursory, karteczki i głosy innych w czasie rzeczywistym.
 
-**Na żywo: https://jyn-tablica-live.f87-lukasz.workers.dev** (po następnym
-wdrożeniu także **https://tablica-live.jyn.com.pl**)
+**Na żywo: https://tablica-live.jyn.com.pl** (także
+https://jyn-tablica-live.f87-lukasz.workers.dev)
 
 **Pokój demo jest otwarty dla każdego: hasło `tablica-demo`.** Strona główna
 pokazuje je obok przycisku „Wejdź”.

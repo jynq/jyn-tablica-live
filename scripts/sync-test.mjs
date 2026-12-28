@@ -28,8 +28,8 @@ async function api(path, { method = "GET", body, token, ip } = {}) {
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
-      // Only honoured locally; on Cloudflare the network sets this header.
-      ...(ip ? { "cf-connecting-ip": ip } : {}),
+      // Local only: Cloudflare sets this header itself and rejects a forged one (403).
+      ...(ip && LOCAL ? { "cf-connecting-ip": ip } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
