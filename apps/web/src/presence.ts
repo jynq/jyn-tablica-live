@@ -11,6 +11,8 @@ export type Presence = {
   reaction: Reaction | null;
   drag?: { id: string; x: number; y: number } | null;
   editing?: string | null;
+  /** Per-browser id (see getParticipantId), so your other tabs can be told apart from other people. */
+  participant?: string;
 };
 export type Peer = Presence & { clientId: number };
 
@@ -58,6 +60,7 @@ function sanitize(s: Partial<Presence>, clientId: number): Peer | null {
     reaction: r && typeof r.id === "string" && typeof r.emoji === "string" ? { id: r.id, emoji: r.emoji.slice(0, 8), ...point(r)! } : null,
     drag: d && typeof d.id === "string" ? { id: d.id, ...point(d)! } : null,
     editing: typeof s.editing === "string" ? s.editing : null,
+    participant: typeof s.participant === "string" ? s.participant : undefined,
   };
 }
 

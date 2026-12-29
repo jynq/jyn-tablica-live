@@ -54,7 +54,7 @@ export function ShareDialog({ room, open, onClose }: { room: string; open: boole
       {open && <QrCode text={url} />}
       <div className="share-link">
         <input readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Link do pokoju" data-testid="share-url" />
-        <button type="button" onClick={copy}>{copied ? "Skopiowano ✓" : "Kopiuj"}</button>
+        <button type="button" className="btn" onClick={copy}>{copied ? "Skopiowano ✓" : "Kopiuj"}</button>
       </div>
       {room === DEMO_ROOM ? (
         <p>Hasło do demo: <code>{DEMO_PASSWORD}</code></p>
@@ -66,7 +66,7 @@ export function ShareDialog({ room, open, onClose }: { room: string; open: boole
           To adres <code>localhost</code>, więc telefon go nie otworzy. Kod zadziała po wdrożeniu aplikacji.
         </p>
       )}
-      <button type="button" className="primary" onClick={onClose} autoFocus>Zamknij</button>
+      <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>Zamknij</button>
     </dialog>
   );
 }

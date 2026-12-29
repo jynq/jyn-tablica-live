@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from "react";
+import { useRef, type CSSProperties, type PointerEvent } from "react";
 import { SharedTextarea } from "./SharedTextarea";
 import { LOCAL_ORIGIN, NOTE_COLORS, type Note } from "./notes";
 import type { Peer, Point } from "./presence";
@@ -59,10 +59,10 @@ export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBo
       data-testid="note"
       style={{
         transform: `translate(${pos.x}px, ${pos.y}px)`,
-        background: note.color,
+        "--c": note.color,
         zIndex: dragPos ? 10_000 : note.z,
         outlineColor: editor?.user.color,
-      }}
+      } as CSSProperties}
       data-editing={editor ? "true" : undefined}
     >
       <div className="note-head" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} title="Przeciągnij, aby przesunąć">

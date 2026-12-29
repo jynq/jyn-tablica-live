@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import useYProvider from "y-partyserver/react";
 import * as Y from "yjs";
 import { DEMO_ROOM } from "./room";
@@ -6,12 +6,15 @@ import { checkSession, resetDemo } from "./api";
 import { Board } from "./Board";
 import { addNote, createUndoManager, NOTE_WIDTH } from "./notes";
 import { getParticipantId, loadUser, saveUser, type User } from "./identity";
-import { MeetingBar } from "./MeetingBar";
 import { columnAt } from "./meeting";
 import { REACTIONS, setPresence, throttle, usePeers, type Point, type Reaction } from "./presence";
 import { Cursors } from "./Cursors";
 import { FlyingReactions, useFlyingReactions } from "./Reactions";
-import { PresenceBar } from "./PresenceBar";
+import { People } from "./People";
+import { AiPanel, useAiGrouping } from "./AiGroup";
+import { ThemeToggle } from "./ThemeToggle";
+import { Timer } from "./Timer";
+import { Toolbar } from "./Toolbar";
 import { ShareDialog } from "./ShareDialog";
 import { Replay } from "./Replay";
 import { Brand } from "./Brand";
@@ -36,6 +39,13 @@ export function Room({ room, token, onExpired }: Props) {
   const [ownReaction, setOwnReaction] = useState<Reaction | null>(null);
   const [sharing, setSharing] = useState(false);
   const [replaying, setReplaying] = useState(false);
+  const ai = useAiGrouping(doc, room, token);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 2000);
+    return () => clearTimeout(id);
+  }, [notice]);
   const exitReplay = useCallback(() => setReplaying(false), []);
   const boardRef = useRef<HTMLDivElement>(null);
   const lastPoint = useRef<Point | null>(null);
@@ -71,8 +81,8 @@ export function Room({ room, token, onExpired }: Props) {
   };
 
   useEffect(() => {
-    setPresence(awareness, { user: me, cursor: null, reaction: null, drag: null, editing: null });
-  }, [awareness, me]);
+    setPresence(awareness, { user: me, cursor: null, reaction: null, drag: null, editing: null, participant });
+  }, [awareness, me, participant]);
 
   // Clear our state on tab close so the cursor disappears for others immediately.
   useEffect(() => {
@@ -175,54 +185,63 @@ export function Room({ room, token, onExpired }: Props) {
   };
 
   return (
-    <main className="app">
-      <header>
+    <main className={`room${replaying ? " room-replay" : ""}`} style={{ "--me": me.color } as CSSProperties}>
+      <header className="room-head">
         <Brand />
-        <h1><a href="/" className="home-link">Tablica Live</a></h1>
-        <span className="room">pokój: <code>{room}</code></span>
+        <h1><a href="/" title="Strona główna">{room}</a></h1>
         <span className={`status status-${status}`} data-testid="status">
           {status === "connected" ? "połączono" : status === "connecting" ? "łączenie…" : "rozłączono"}
         </span>
-        <PresenceBar me={me} peers={peers} onReact={react} onRename={rename} />
+        <Timer doc={doc} />
+        <ThemeToggle />
       </header>
-      {replaying ? (
-        <Replay room={room} token={token} onExit={exitReplay} />
-      ) : (
-      <>
-      <div className="toolbar">
-        <button type="button" className="primary" onClick={addAtCenter} data-testid="add-note">+ Karteczka</button>
-        <button type="button" onClick={() => undo?.undo()} disabled={!history.canUndo} title="Cofnij swoją zmianę (⌘Z / Ctrl+Z)">↶ Cofnij</button>
-        <button type="button" onClick={() => undo?.redo()} disabled={!history.canRedo} title="Ponów (⇧⌘Z / Ctrl+Y)">↷ Ponów</button>
-        <button type="button" onClick={() => setReplaying(true)} data-testid="replay-open" title="Zobacz, jak powstawała tablica">⏪ Odtwórz</button>
-        <button type="button" onClick={() => setSharing(true)} data-testid="share" title="Kod QR i link do pokoju">Udostępnij</button>
-        {room === DEMO_ROOM && (
-          <button type="button" onClick={clearDemo} data-testid="reset-demo" title="Przywróć przykładowe karteczki">Wyczyść demo</button>
-        )}
-        <span className="hint" title="Dwuklik dodaje karteczkę, przeciągasz za pasek u góry. Klawisze 1–6 wysyłają reakcję.">
-          Dwuklik dodaje karteczkę · klawisze 1–6 to reakcje
-        </span>
-      </div>
-      <MeetingBar doc={doc} room={room} participant={participant} token={token} />
-      <div className="viewport">
-        <Board
-          ref={boardRef}
+
+      {!replaying && (
+        <Toolbar
           doc={doc}
-          awareness={awareness}
-          peers={peers}
-          author={me.name}
+          room={room}
           participant={participant}
-          toBoard={toBoard}
-          onPointerMove={onPointerMove}
-          onPointerLeave={onPointerLeave}
-          focusId={focusId}
-          onAdded={setFocusId}
-        >
-          <FlyingReactions items={flying} />
-          <Cursors peers={peers} />
-        </Board>
-      </div>
-      </>
+          history={history}
+          ai={ai}
+          onAdd={addAtCenter}
+          onUndo={() => undo?.undo()}
+          onRedo={() => undo?.redo()}
+          onReplay={() => setReplaying(true)}
+          onClearDemo={room === DEMO_ROOM ? clearDemo : undefined}
+          onNotice={setNotice}
+        />
       )}
+
+      <section className="stage">
+        {replaying ? (
+          <Replay room={room} token={token} onExit={exitReplay} />
+        ) : (
+          <>
+            <AiPanel doc={doc} ai={ai} />
+            <div className="viewport">
+              <Board
+                ref={boardRef}
+                doc={doc}
+                awareness={awareness}
+                peers={peers}
+                author={me.name}
+                participant={participant}
+                toBoard={toBoard}
+                onPointerMove={onPointerMove}
+                onPointerLeave={onPointerLeave}
+                focusId={focusId}
+                onAdded={setFocusId}
+              >
+                <FlyingReactions items={flying} />
+                <Cursors peers={peers} />
+              </Board>
+            </div>
+          </>
+        )}
+        <p className="notice" role="status">{notice}</p>
+      </section>
+
+      <People me={me} participant={participant} peers={peers} onReact={react} onRename={rename} onShare={() => setSharing(true)} />
       <ShareDialog room={room} open={sharing} onClose={() => setSharing(false)} />
     </main>
   );

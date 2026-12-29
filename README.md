@@ -8,39 +8,45 @@ telefonie) i widzisz kursory, karteczki i głosy innych w czasie rzeczywistym.
 https://jyn-tablica-live.f87-lukasz.workers.dev)
 
 **Pokój demo jest otwarty dla każdego: hasło `tablica-demo`.** Strona główna
-pokazuje je obok przycisku „Wejdź”.
+pokazuje je na kafelku „Wejdź do pokoju demo”.
 
 Co już działa:
 
-- **Pokoje z hasłem.** Na stronie głównej są trzy karty: pokój demo
-  z jawnym hasłem, „Nowy pokój” (nazwa i hasło) i „Dołącz do pokoju” (link
-  albo nazwa i hasło). Kto wejdzie prosto na `/r/<nazwa>`, zobaczy pytanie
+- **Pokoje z hasłem.** Na stronie głównej wpisujesz nazwę (albo link) i hasło,
+  a potem wybierasz „Dołącz” lub „Załóż nowy”. Obok jest wejście do pokoju
+  demo z jawnym hasłem. Kto wejdzie prosto na `/r/<nazwa>`, zobaczy pytanie
   o hasło. W demo przycisk „Wyczyść demo” przywraca przykładowe karteczki.
 
-- **Kod QR pokoju.** Przycisk „Udostępnij” pokazuje kod QR i link do
+- **Wygląd dzienny i nocny.** Ikonka słońca albo księżyca w prawym górnym rogu
+  przełącza motyw. Domyślny jest ciemny, a wybór zapamiętuje przeglądarka
+  (`apps/web/src/theme.ts`). Kolory obu motywów to zmienne na początku
+  `styles.css`. Krój pisma Red Hat Display (licencja OFL) leży
+  w `apps/web/src/fonts`.
+- **Kod QR pokoju.** Kafelek „Zaproś” pokazuje kod QR i link do
   pokoju; w demo także hasło. Telefon nie otworzy adresu `localhost`, więc
   kod przyda się po wdrożeniu.
-- **Tryb spotkania** (pasek pod przyciskami):
-  - **Układ:** „Wolna tablica” albo „Retro” z kolumnami Dobrze / Źle /
+- **Tryb spotkania** (narzędzia po lewej, na telefonie nad osobami):
+  - **Układ:** wolna tablica albo „Kolumny”: Dobrze / Źle /
     Do zrobienia. Nazwy kolumn każdy może zmienić. Karteczka upuszczona
     w kolumnie przypina się do niej i wyrównuje; „+” w nagłówku kolumny
     dodaje karteczkę na jej końcu.
   - **Głosowanie kropkami:** włącza je dowolna osoba. Każdy ma N głosów
     (domyślnie 3, od 1 do 10), kliknięcie karteczki dodaje albo cofa głos.
-    „Ułóż wg głosów” układa karteczki od najwyżej ocenionych i da się cofnąć.
+    „Ułóż według głosów” (w menu „Więcej”) układa karteczki od najwyżej ocenionych i da się cofnąć.
   - **Minutnik** wspólny dla pokoju: 1–15 min, start, pauza, od nowa. Na końcu
     pojawia się sygnał dźwiękowy i napis „Koniec!”.
-  - **Eksport:** Markdown (schowek albo plik .md, kolumny i głosy) oraz PNG
+  - **Eksport** (menu „Więcej”): Markdown (schowek albo plik .md, kolumny i głosy) oraz PNG
     tablicy.
-- **Karteczki** na dużej planszy: dodawanie (dwuklik albo „+ Karteczka”),
+- **Karteczki** na dużej planszy: dodawanie (dwuklik albo „Karteczka”),
   przeciąganie za pasek u góry, 6 kolorów, usuwanie i wspólna edycja tekstu.
   Gdy ktoś pisze na karteczce, widać obwódkę w jego kolorze i „edytuje: imię”.
 - **Cofnij / ponów** (⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y albo przyciski) cofa tylko
   Twoje własne zmiany, cudze zostają.
-- **Kursory innych osób** z imieniem, płynnie animowane, oraz awatary
-  obecnych w prawym górnym rogu. Imię i kolor są losowane i zapamiętywane
-  w przeglądarce; kliknięcie własnego awatara zmienia imię.
-- **Reakcje emoji** 👍 ❤️ 😂 🎉 🔥 👀 (pasek albo klawisze 1–6) wylatują przy
+- **Kursory innych osób** z imieniem, płynnie animowane, oraz kafelki
+  obecnych na dole z tym, co kto właśnie robi. Twoja druga karta jest podpisana
+  „to Ty, w innej karcie”. Imię i kolor są losowane i zapamiętywane
+  w przeglądarce; kliknięcie własnego imienia je zmienia.
+- **Reakcje emoji** 👍 ❤️ 😂 🎉 🔥 👀 (na Twoim kafelku albo klawisze 1–6) wylatują przy
   Twoim kursorze u wszystkich.
 
 Wszystko synchronizuje się przez Yjs (CRDT) i WebSockety na Cloudflare
@@ -78,11 +84,11 @@ scripts/     test synchronizacji dwóch klientów
 
 ### Odtwarzanie
 
-Przycisk **⏪ Odtwórz** pokazuje, jak powstawała tablica: suwak czasu, play/pauza i prędkość 1×/4×/16×. Podgląd jest tylko do odczytu i działa na osobnym `Y.Doc`, więc żywa tablica dalej się synchronizuje. Długie przerwy są skrócone do 1,5 s. Historia to połączone aktualizacje Yjs zapisywane w SQLite obiektu pokoju (`GET /api/rooms/:id/history`, tylko z tokenem pokoju). Powyżej 600 wierszy albo 4 MB najstarsza połowa łączy się w jedną migawkę.
+Przycisk **Historia** pokazuje, jak powstawała tablica: suwak czasu, play/pauza i prędkość 1×/4×/16×. Podgląd jest tylko do odczytu i działa na osobnym `Y.Doc`, więc żywa tablica dalej się synchronizuje. Długie przerwy są skrócone do 1,5 s. Historia to połączone aktualizacje Yjs zapisywane w SQLite obiektu pokoju (`GET /api/rooms/:id/history`, tylko z tokenem pokoju). Powyżej 600 wierszy albo 4 MB najstarsza połowa łączy się w jedną migawkę.
 
 ### Grupowanie przez AI
 
-Przycisk **✨ Pogrupuj** w pasku spotkania prosi Cloudflare Workers AI o podział karteczek na tematy i krótkie podsumowanie. Nie trzeba osobnego klucza API: model jest podpięty jako binding `AI` w tym samym Workerze (`wrangler.jsonc`, domyślnie `@cf/zai-org/glm-4.7-flash`, zmiana przez `AI_MODEL`). Wynik to tylko propozycja. **Zastosuj** układa karteczki w kolumny tematów jedną zmianą, którą **Cofnij** odwraca w całości, a **Odrzuć** nic nie zmienia. Podsumowanie trafia do eksportu Markdown.
+Przycisk **Pogrupuj** prosi Cloudflare Workers AI o podział karteczek na tematy i krótkie podsumowanie. Nie trzeba osobnego klucza API: model jest podpięty jako binding `AI` w tym samym Workerze (`wrangler.jsonc`, domyślnie `@cf/zai-org/glm-4.7-flash`, zmiana przez `AI_MODEL`). Wynik to tylko propozycja. **Zastosuj** układa karteczki w kolumny tematów jedną zmianą, którą **Cofnij** odwraca w całości, a **Odrzuć** nic nie zmienia. Podsumowanie trafia do eksportu Markdown.
 
 - Serwer sam czyta karteczki z dokumentu pokoju (`POST /api/rooms/:id/ai/group`, tylko z tokenem pokoju): maks. 100 karteczek, każda przycięta do 300 znaków.
 - Limity chronią darmowy przydział Workers AI (10 000 neuronów na dobę, reset o północy UTC): `AI_ROOM_LIMIT` = 5 wywołań na pokój na godzinę i `AI_DAILY_LIMIT` = 100 na całą apkę na dobę UTC, liczone w SQLite obiektów Durable Objects.
@@ -148,8 +154,8 @@ Polecenie startuje dwa procesy:
 - `wrangler dev` — serwer na http://localhost:8787
 - `vite` — aplikacja na **http://localhost:5317**
 
-Otwórz http://localhost:5317, kliknij „Wejdź” przy pokoju demo i zrób to samo
-w drugiej karcie. Własny pokój załóż w karcie „Nowy pokój”.
+Otwórz http://localhost:5317, kliknij „Wejdź do pokoju demo” i zrób to samo
+w drugiej karcie. Własny pokój założysz przyciskiem „Załóż nowy”.
 
 Lokalny stan pokoi trzymany jest w `apps/worker/.wrangler/state`. Usunięcie
 tego katalogu czyści wszystkie pokoje.

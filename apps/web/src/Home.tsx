@@ -1,15 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { createRoom, joinRoom } from "./api";
 import { Brand } from "./Brand";
-import { DEMO_PASSWORD, DEMO_ROOM, ROOM_ID, roomFromInput } from "./room";
+import { loadUser } from "./identity";
+import { initials, personColor } from "./People";
+import { DEMO_PASSWORD, DEMO_ROOM, roomFromInput } from "./room";
+import { ThemeToggle } from "./ThemeToggle";
 
 const go = (room: string) => window.location.assign(`/r/${room}`);
 
 function useSubmit() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const run = async (e: FormEvent, fn: () => Promise<void>) => {
-    e.preventDefault();
+  const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
@@ -22,79 +24,53 @@ function useSubmit() {
   return { busy, error, run };
 }
 
-function DemoCard() {
-  const { busy, error, run } = useSubmit();
-  return (
-    <form className="card card-demo" onSubmit={(e) => run(e, async () => { await joinRoom(DEMO_ROOM, DEMO_PASSWORD); go(DEMO_ROOM); })}>
-      <h2>Pokój demo</h2>
-      <p>
-        Otwarty dla każdego, kto ogląda apkę. Hasło: <code data-testid="demo-password">{DEMO_PASSWORD}</code>
-      </p>
-      <p className="muted">Otwórz go w dwóch kartach albo na telefonie i patrz, jak wszystko się synchronizuje.</p>
-      <button type="submit" className="primary" disabled={busy}>{busy ? "Wchodzę…" : "Wejdź"}</button>
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
-  );
-}
-
-function NewRoomCard() {
-  const { busy, error, run } = useSubmit();
-  const [name, setName] = useState("");
-  const [password, setPassword] = useState("");
-  const slug = name.trim().toLowerCase().replace(/\s+/g, "-");
-  return (
-    <form className="card" onSubmit={(e) => run(e, async () => { await createRoom(slug, password); go(slug); })}>
-      <h2>Nowy pokój</h2>
-      <label>
-        Nazwa
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="np. retro-zespolu" required maxLength={40} autoComplete="off" />
-      </label>
-      {name && !ROOM_ID.test(slug) && <p className="muted">Tylko małe litery, cyfry i myślniki.</p>}
-      <label>
-        Hasło
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={4} required autoComplete="new-password" />
-      </label>
-      <p className="muted">Hasło przekaż osobom, które mają dołączyć.</p>
-      <button type="submit" className="primary" disabled={busy || !ROOM_ID.test(slug)}>{busy ? "Zakładam…" : "Załóż pokój"}</button>
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
-  );
-}
-
-function JoinCard() {
-  const { busy, error, run } = useSubmit();
-  const [link, setLink] = useState("");
-  const [password, setPassword] = useState("");
-  const room = roomFromInput(link);
-  return (
-    <form className="card" onSubmit={(e) => run(e, async () => { if (!room) throw new Error("Podaj link albo nazwę pokoju."); await joinRoom(room, password); go(room); })}>
-      <h2>Dołącz do pokoju</h2>
-      <label>
-        Link albo nazwa pokoju
-        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…/r/retro-zespolu" required autoComplete="off" />
-      </label>
-      <label>
-        Hasło
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
-      </label>
-      <button type="submit" disabled={busy}>{busy ? "Sprawdzam…" : "Dołącz"}</button>
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
-  );
-}
+const SAMPLE_PEOPLE = [
+  { name: "Bystry Lis", color: "#e5484d", activity: "pisze na karteczce" },
+  { name: "Cicha Sowa", color: "#12a594", activity: "ogląda tablicę" },
+];
 
 export function Home() {
+  const demo = useSubmit();
+  const form = useSubmit();
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [me] = useState(loadUser);
+  const busy = demo.busy || form.busy;
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    // Enter submits with the first button, so joining is the default action.
+    const create = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "new";
+    void form.run(async () => {
+      const room = roomFromInput(name.trim().replace(/\s+/g, "-"));
+      if (!room) throw new Error("Nazwa pokoju może mieć małe litery bez polskich znaków, cyfry i myślniki (do 40 znaków).");
+      await (create ? createRoom(room, password) : joinRoom(room, password));
+      go(room);
+    });
+  };
+
   return (
     <main className="home">
-      <header className="home-head">
-        <Brand />
-        <h1>Tablica Live</h1>
-        <p>Wspólna tablica z karteczkami do retrospektyw i burz mózgów. Kilka osób naraz, kursory na żywo, bez zakładania kont.</p>
-      </header>
-      <div className="cards">
-        <DemoCard />
-        <NewRoomCard />
-        <JoinCard />
+      <header className="home-head"><Brand /><ThemeToggle /></header>
+      <form className="home-form" onSubmit={onSubmit}>
+        <p className="home-product"><strong>Tablica Live</strong> Wspólne karteczki do retrospektyw i burz mózgów. Kursory na żywo, bez zakładania kont.</p>
+        <h1>Kto dziś przy tablicy?</h1>
+        <div className="home-fields">
+          <label>Nazwa pokoju albo link<input value={name} onChange={(e) => setName(e.target.value)} placeholder="np. retro-zespolu" required autoComplete="off" /></label>
+          <label>Hasło<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={4} required autoComplete="current-password" /></label>
+          <button type="submit" value="join" className="btn btn-primary" disabled={busy}>Dołącz</button>
+          <button type="submit" value="new" className="btn" disabled={busy}>Załóż nowy</button>
+        </div>
+        {form.error ? <p className="error" role="alert">{form.error}</p> : <p className="muted">Zakładasz pokój? Wymyśl hasło i przekaż je osobom, które mają dołączyć.</p>}
+      </form>
+      <div className="home-people">
+        <button type="button" className="home-demo" disabled={busy} onClick={() => demo.run(async () => { await joinRoom(DEMO_ROOM, DEMO_PASSWORD); go(DEMO_ROOM); })}>
+          <strong>{demo.busy ? "Wchodzę…" : "Wejdź do pokoju demo"}</strong>
+          <span>Otwarty dla każdego. Hasło: <code data-testid="demo-password">{DEMO_PASSWORD}</code></span>
+          {demo.error && <span role="alert">{demo.error}</span>}
+        </button>
+        {SAMPLE_PEOPLE.map((p) => <div key={p.name} className="home-person" style={personColor(p.color)} aria-hidden><i>{initials(p.name)}</i><b>{p.name}</b><span>{p.activity}</span></div>)}
+        <div className="home-person" style={personColor(me.color)}><i aria-hidden>{initials(me.name)}</i><b>{me.name}</b><span>to Ty</span></div>
       </div>
     </main>
   );
@@ -106,20 +82,18 @@ export function JoinRoom({ room, onJoined, notice }: { room: string; onJoined: (
   const [password, setPassword] = useState(isDemo ? DEMO_PASSWORD : "");
   return (
     <main className="home">
-      <header className="home-head join-head">
-        <Brand />
-      </header>
-      <form className="card card-join" onSubmit={(e) => run(e, async () => { await joinRoom(room, password); onJoined(); })}>
-        <h2>Pokój <code>{room}</code></h2>
-        {notice && <p className="muted">{notice}</p>}
-        {isDemo && <p>To pokój demo, hasło jest jawne: <code>{DEMO_PASSWORD}</code></p>}
-        <label>
-          Hasło
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus autoComplete="current-password" />
-        </label>
-        <button type="submit" className="primary" disabled={busy}>{busy ? "Sprawdzam…" : "Wejdź"}</button>
+      <header className="home-head"><Brand /><ThemeToggle /></header>
+      <form className="home-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await joinRoom(room, password); onJoined(); }); }}>
+        <p className="home-product">Wchodzisz do pokoju</p>
+        <h1>{room}</h1>
+        <div className="home-fields home-fields-join">
+          <label>Hasło<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus autoComplete="current-password" /></label>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Sprawdzam…" : "Wejdź"}</button>
+        </div>
         {error && <p className="error" role="alert">{error}</p>}
-        <p className="muted"><a href="/">← Strona główna</a></p>
+        {notice && !error && <p className="muted">{notice}</p>}
+        {isDemo && <p>To pokój demo, hasło jest jawne: <code>{DEMO_PASSWORD}</code></p>}
+        <p><a href="/">Strona główna</a></p>
       </form>
     </main>
   );

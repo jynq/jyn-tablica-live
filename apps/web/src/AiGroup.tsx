@@ -5,12 +5,13 @@ import { applyGrouping, clearAiSummary, getAiSummary } from "./meeting";
 import { listNotes } from "./notes";
 import { useYValue } from "./useY";
 
+export type AiGrouping = ReturnType<typeof useAiGrouping>;
+
 /** AI proposes topics and a summary; the board changes only on "Zastosuj", as one undoable step. */
-export function AiGroup({ doc, room, token }: { doc: Y.Doc; room: string; token: string }) {
+export function useAiGrouping(doc: Y.Doc, room: string, token: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<AiProposal | null>(null);
-  const summary = useYValue([doc.getMap("meta")], () => getAiSummary(doc));
   const [showSummary, setShowSummary] = useState(true);
 
   const ask = async () => {
@@ -24,62 +25,67 @@ export function AiGroup({ doc, room, token }: { doc: Y.Doc; room: string; token:
       setBusy(false);
     }
   };
+  const apply = () => {
+    if (!proposal) return;
+    applyGrouping(doc, proposal.groups, proposal.summary);
+    setShowSummary(true);
+    setProposal(null);
+  };
+  return {
+    busy, error, proposal, showSummary, ask, apply,
+    reject: () => setProposal(null),
+    hideSummary: () => setShowSummary(false),
+    dismissError: () => setError(null),
+  };
+}
 
-  const texts = new Map(listNotes(doc).map((n) => [n.id, n.text.toString()]));
+/** Sits above the board in the layout, so it never covers column headings. */
+export function AiPanel({ doc, ai }: { doc: Y.Doc; ai: AiGrouping }) {
+  const summary = useYValue([doc.getMap("meta")], () => getAiSummary(doc));
+  const { error, proposal } = ai;
+
+  if (proposal) {
+    const texts = new Map(listNotes(doc).map((n) => [n.id, n.text.toString()]));
+    return (
+      <section className="panel ai-proposal" aria-label="Propozycja grupowania" data-testid="ai-proposal">
+        <div className="ai-head">
+          <strong>Propozycja AI</strong>
+          <span className="muted">
+            Tematy: {proposal.groups.length} · {proposal.model}
+            {proposal.roomLeft !== undefined && ` · zostało ${proposal.roomLeft} w tej godzinie`}
+          </span>
+        </div>
+        {proposal.summary && <p>{proposal.summary}</p>}
+        <div className="ai-groups">
+          {proposal.groups.map((g, i) => (
+            <section key={i} className="ai-group-card">
+              <h4>{g.title} <span className="muted">{g.noteIds.length}</span></h4>
+              <ul>{g.noteIds.map((id) => <li key={id}>{(texts.get(id) ?? "(usunięta)").slice(0, 90)}</li>)}</ul>
+            </section>
+          ))}
+        </div>
+        <div className="ai-actions">
+          <span className="muted">Karteczki trafią do kolumn tematów. „Cofnij” przywróci poprzedni układ.</span>
+          <button type="button" className="btn" onClick={ai.reject} data-testid="ai-reject">Odrzuć</button>
+          <button type="button" className="btn btn-primary" onClick={ai.apply} data-testid="ai-apply">Zastosuj</button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <>
-      <button type="button" onClick={ask} disabled={busy} data-testid="ai-group" title="AI proponuje tematy i podsumowanie; nic się nie zmienia, dopóki nie klikniesz „Zastosuj”">
-        {busy ? "Grupuję…" : "✨ Pogrupuj"}
-      </button>
-      {error && <span className="ai-error" role="alert" data-testid="ai-error">{error}</span>}
-
-      {summary && showSummary && !proposal && (
-        <div className="ai-summary" data-testid="ai-summary">
-          <strong>Podsumowanie (AI)</strong> {summary}
-          <button type="button" className="ai-x" onClick={() => setShowSummary(false)} title="Schowaj" aria-label="Schowaj podsumowanie">–</button>
-          <button type="button" className="ai-x" onClick={() => clearAiSummary(doc)} title="Usuń podsumowanie u wszystkich" aria-label="Usuń podsumowanie">✕</button>
+      {error && (
+        <div className="panel panel-error" role="alert" data-testid="ai-error">
+          <p>{error}</p>
+          <button type="button" className="btn btn-small" onClick={ai.dismissError}>Zamknij</button>
         </div>
       )}
-
-      {proposal && (
-        <div className="ai-proposal" role="dialog" aria-label="Propozycja grupowania" data-testid="ai-proposal">
-          <div className="ai-proposal-head">
-            <strong>Propozycja AI</strong>
-            <span className="muted">
-              {proposal.groups.length} tematy · {proposal.model}
-              {proposal.roomLeft !== undefined && ` · zostało ${proposal.roomLeft} w tej godzinie`}
-            </span>
-          </div>
-          {proposal.summary && <p className="ai-proposal-summary">{proposal.summary}</p>}
-          <div className="ai-groups">
-            {proposal.groups.map((g, i) => (
-              <section key={i} className="ai-group-card">
-                <h4>{g.title} <span className="muted">{g.noteIds.length}</span></h4>
-                <ul>
-                  {g.noteIds.map((id) => (
-                    <li key={id}>{(texts.get(id) ?? "(usunięta)").slice(0, 90)}</li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-          <div className="ai-actions">
-            <span className="muted">Zastosuj ułoży karteczki w kolumny tematów — „Cofnij” przywróci poprzedni układ.</span>
-            <button type="button" onClick={() => setProposal(null)} data-testid="ai-reject">Odrzuć</button>
-            <button
-              type="button"
-              className="primary"
-              data-testid="ai-apply"
-              onClick={() => {
-                applyGrouping(doc, proposal.groups, proposal.summary);
-                setShowSummary(true);
-                setProposal(null);
-              }}
-            >
-              Zastosuj
-            </button>
-          </div>
+      {summary && ai.showSummary && (
+        <div className="panel" data-testid="ai-summary">
+          <p><strong>Podsumowanie (AI)</strong> {summary}</p>
+          <button type="button" className="btn btn-small" onClick={ai.hideSummary}>Schowaj</button>
+          <button type="button" className="btn btn-small" onClick={() => clearAiSummary(doc)} title="Usuń podsumowanie u wszystkich">Usuń</button>
         </div>
       )}
     </>

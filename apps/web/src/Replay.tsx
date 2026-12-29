@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type * as Y from "yjs";
 import { fetchHistory } from "./api";
 import { buildTimeline, ReplayDoc, stepIndexAt, type Step } from "./history";
@@ -14,12 +14,12 @@ function ReplayBoard({ doc }: { doc: Y.Doc }) {
   return (
     <div className="board-area replay-board" data-testid="replay-board">
       {columns.map((c) => (
-        <section key={c.id} className="column" style={{ left: c.x, top: c.y, width: c.w, height: c.h, background: c.color }}>
+        <section key={c.id} className="column" style={{ left: c.x, top: c.y, width: c.w, height: c.h, "--c": c.color } as CSSProperties}>
           <header className="column-head"><span className="column-title replay-col-title">{c.title.toString()}</span></header>
         </section>
       ))}
       {notes.map((n) => (
-        <div key={n.id} className="note replay-note" style={{ transform: `translate(${n.x}px, ${n.y}px)`, background: n.color, zIndex: n.z }} data-testid="replay-note">
+        <div key={n.id} className="note replay-note" style={{ transform: `translate(${n.x}px, ${n.y}px)`, "--c": n.color, zIndex: n.z } as CSSProperties} data-testid="replay-note">
           <div className="note-head" />
           <div className="note-text replay-text">{n.text.toString()}</div>
           {(counts.get(n.id) ?? 0) > 0 && <span className="vote-badge">{"●".repeat(Math.min(counts.get(n.id)!, 5))} {counts.get(n.id)}</span>}
@@ -87,7 +87,7 @@ export function Replay({ room, token, onExit }: { room: string; token: string; o
         <strong>Odtwarzanie</strong>
         {steps && steps.length > 0 ? (
           <>
-            <button type="button" onClick={() => { if (at >= duration) setAt(0); setPlaying((p) => !p); }} data-testid="replay-play" aria-label={playing ? "Pauza" : "Odtwórz"}>
+            <button type="button" className="btn btn-small" onClick={() => { if (at >= duration) setAt(0); setPlaying((p) => !p); }} data-testid="replay-play" aria-label={playing ? "Pauza" : "Odtwórz"}>
               {playing ? "⏸" : "▶"}
             </button>
             <input
@@ -106,14 +106,14 @@ export function Replay({ room, token, onExit }: { room: string; token: string; o
             </span>
             <span className="replay-speeds" role="group" aria-label="Prędkość">
               {SPEEDS.map((s) => (
-                <button key={s} type="button" className={s === speed ? "on" : ""} onClick={() => setSpeed(s)} aria-pressed={s === speed}>{s}×</button>
+                <button key={s} type="button" className="btn btn-small" onClick={() => setSpeed(s)} aria-pressed={s === speed}>{s}×</button>
               ))}
             </span>
           </>
         ) : (
           <span className="muted">{error ?? (steps ? "Ten pokój nie ma jeszcze historii." : "Wczytuję historię…")}</span>
         )}
-        <button type="button" className="primary replay-exit" onClick={onExit} data-testid="replay-exit">Wróć do tablicy</button>
+        <button type="button" className="btn btn-small btn-primary" onClick={onExit} data-testid="replay-exit">Wróć do tablicy</button>
       </div>
       <p className="muted replay-hint">Podgląd tylko do odczytu, długie przerwy są skrócone. Na żywej tablicy nic się nie zmienia (Esc wraca).</p>
       <div className="viewport">{doc ? <ReplayBoard doc={doc} /> : <div className="board-area replay-board" />}</div>

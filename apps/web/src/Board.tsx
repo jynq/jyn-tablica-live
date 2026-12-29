@@ -95,7 +95,7 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
       {board.layout === "retro" && <Columns columns={board.columns} counts={perColumn} onAdd={addToColumn} />}
       {notes.length === 0 && board.layout === "free" && (
         <div className="board-empty" style={{ minHeight: NOTE_MIN_HEIGHT }}>
-          Kliknij dwukrotnie w dowolnym miejscu albo użyj „+ Karteczka”, żeby dodać pierwszą karteczkę.
+          Kliknij dwukrotnie w dowolnym miejscu albo użyj „Karteczka”, żeby dodać pierwszą karteczkę.
         </div>
       )}
       {notes.map((n) => {
