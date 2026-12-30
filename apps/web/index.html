@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- We ship our own dark and light themes; browsers and Dark Reader must not recolour the notes. -->
+    <!-- Stop browsers and Dark Reader from recolouring the notes. -->
     <meta name="color-scheme" content="only dark" />
     <meta name="darkreader-lock" />
     <title>Tablica Live</title>
     <script>
-      // Applied before first paint; keep in sync with src/theme.ts.
+      // Keep in sync with src/theme.ts.
       try {
         if (localStorage.getItem("tablica-live:theme") === "light") {
           document.documentElement.dataset.theme = "light";

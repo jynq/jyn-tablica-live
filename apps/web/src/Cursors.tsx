@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Peer } from "./presence";
 
-/** Peer positions arrive every ~50 ms; the cursor eases towards each one with exponential smoothing. */
 function Cursor({ peer }: { peer: Peer }) {
   const el = useRef<HTMLDivElement>(null);
   const pos = useRef<{ x: number; y: number } | null>(null);

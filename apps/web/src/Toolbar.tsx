@@ -17,11 +17,10 @@ function Tool({ icon, label, title, onClick, disabled, pressed, primary, testId 
   );
 }
 
-/** Closes on an outside press, on Escape and after picking an item. */
 function Menu({ label, children }: { label: string; children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    // Not onBlur: Safari does not focus clicked buttons, so blur would close the menu before the click lands.
+    // Not onBlur: Safari does not focus clicked buttons.
     const onDown = (e: PointerEvent) => {
       if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
     };
@@ -55,7 +54,6 @@ type Props = {
   onUndo: () => void;
   onRedo: () => void;
   onReplay: () => void;
-  /** Only in the demo room. */
   onClearDemo?: () => void;
   onNotice: (message: string) => void;
 };

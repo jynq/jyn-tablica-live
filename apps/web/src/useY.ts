@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type * as Y from "yjs";
 
-/** Value derived from Yjs types, recomputed on any deep change; `read` must depend only on the document. */
 export function useYValue<T>(types: Y.AbstractType<any>[], read: () => T): T {
   const [value, setValue] = useState(read);
   useEffect(() => {

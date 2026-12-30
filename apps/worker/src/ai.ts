@@ -1,11 +1,3 @@
-/**
- * Note grouping with Workers AI. The model gets numbered note texts and returns
- * topics referencing those numbers plus a short summary. The answer is always
- * validated: unknown numbers are dropped, each note lands in at most one group,
- * and notes the model skipped go to "Inne".
- */
-
-/** The subset of the Ai binding used here; the full workers-types type is overloaded per model. */
 export type AiBinding = { run: (model: string, inputs: Record<string, unknown>) => Promise<unknown> };
 
 export const MAX_NOTES = 100;
@@ -46,14 +38,12 @@ const SYSTEM = [
   'Odpowiedz wyłącznie JSON-em: {"groups":[{"title":"…","notes":[1,2]}],"summary":"…"}.',
 ].join(" ");
 
-/** Trims note texts to the input limits; the note count is checked by the caller. */
 export function prepareNotes(notes: AiNote[]): AiNote[] {
   return notes
     .map((n) => ({ id: n.id, text: n.text.replace(/\s+/g, " ").trim().slice(0, MAX_NOTE_CHARS) }))
     .filter((n) => n.text.length > 0);
 }
 
-/** Reads JSON from either `{ response }` (legacy models) or `{ choices[0].message.content }` (OpenAI-style models). */
 export function extractJson(result: unknown): unknown {
   const r = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] } | null;
   const raw = r?.response ?? r?.choices?.[0]?.message?.content ?? result;
@@ -69,7 +59,6 @@ export function extractJson(result: unknown): unknown {
   }
 }
 
-/** Validates the model output; `notes` are in prompt order, numbered from 1. */
 export function normalize(parsed: unknown, notes: AiNote[], model: string): Grouping | null {
   const p = parsed as { groups?: unknown; summary?: unknown } | null;
   if (!p || !Array.isArray(p.groups)) return null;
@@ -97,8 +86,7 @@ export function normalize(parsed: unknown, notes: AiNote[], model: string): Grou
 
 export async function groupWithAi(ai: AiBinding, model: string, notes: AiNote[]): Promise<Grouping | null> {
   const list = notes.map((n, i) => `${i + 1}. ${n.text}`).join("\n");
-  // Legacy models take the schema directly. OpenAI-style models want { name, schema } and reason by
-  // default, which only burns tokens here and can leave the answer empty.
+  // OpenAI-style models reason by default, which can leave the answer empty.
   const legacy = model.startsWith("@cf/meta/") || model.startsWith("@hf/");
   const result = await ai.run(model, {
     messages: [
@@ -119,7 +107,6 @@ export async function groupWithAi(ai: AiBinding, model: string, notes: AiNote[])
   return grouping;
 }
 
-/** Deterministic two-group mock for tests. */
 export function mockGrouping(notes: AiNote[]): Grouping {
   const half = Math.ceil(notes.length / 2);
   return {

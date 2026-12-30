@@ -39,7 +39,6 @@ export function Home() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    // Enter submits with the first button, so joining is the default action.
     const create = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "new";
     void form.run(async () => {
       const room = roomFromInput(name.trim().replace(/\s+/g, "-"));

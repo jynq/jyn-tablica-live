@@ -1,6 +1,3 @@
-// Manual check of REAL Workers AI grouping against the local worker (:8787).
-// Uses the account's free allocation, so it is not part of test:sync. Needs AI_MOCK=0 in apps/worker/.dev.vars.
-//   node scripts/ai-try.mjs <new-room> retro|burza
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
 import { addNote, listNotes } from "../apps/web/src/notes.ts";

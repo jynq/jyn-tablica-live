@@ -1,9 +1,6 @@
 import * as Y from "yjs";
 
-/**
- * Notes live in the "notes" map: id → Y.Map { x, y, z, color, author, text: Y.Text, column }.
- * Local edits use LOCAL_ORIGIN so the UndoManager only reverts our own changes.
- */
+/** Local edits use LOCAL_ORIGIN, so undo reverts only our own changes. */
 export const LOCAL_ORIGIN = "tablica:local";
 
 export const NOTE_COLORS = ["#fff3a3", "#ffd6a5", "#ffc2d1", "#cdeccf", "#c7e3ff", "#e2d4ff"];
@@ -14,7 +11,7 @@ export type Note = { id: string; x: number; y: number; z: number; color: string;
 
 const HEX_COLOR = /^#[0-9a-f]{3,8}$/i;
 
-/** Colours are written by other clients and end up in inline styles, so only hex values pass. */
+/** Colours from other clients end up in inline styles, so only hex passes. */
 export const safeColor = (value: unknown, fallback: string) => (typeof value === "string" && HEX_COLOR.test(value) ? value : fallback);
 
 export const getNotes = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("notes");
@@ -78,7 +75,6 @@ export function deleteNote(doc: Y.Doc, id: string) {
   doc.transact(() => getNotes(doc).delete(id), LOCAL_ORIGIN);
 }
 
-/** Undo covers our own changes to notes, columns and board settings (e.g. an applied AI grouping). */
 export function createUndoManager(doc: Y.Doc) {
   return new Y.UndoManager([getNotes(doc), doc.getArray("columns"), doc.getMap("meta")], {
     trackedOrigins: new Set([LOCAL_ORIGIN]),

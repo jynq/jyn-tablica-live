@@ -1,16 +1,6 @@
 import * as Y from "yjs";
 
-/**
- * Meeting mode state in the Y.Doc, next to the notes from notes.ts:
- *
- *   meta:    Y.Map    { layout: "free" | "retro", voting, votesPerPerson, aiSummary }
- *   columns: Y.Array  [Y.Map { id, title: Y.Text, color }]
- *   votes:   Y.Map    "<noteId>|<participantId>" → true   (one vote per note per person)
- *   timer:   Y.Map    { durationMs, endsAt: number | null, remainingMs: number | null }
- *
- * This module imports only yjs, so the Node integration test runs exactly this code.
- * For the same reason it repeats LOCAL_ORIGIN and the note width instead of importing notes.ts.
- */
+/** Imports only yjs so the Node test can run it, hence the repeated constants. */
 
 const LOCAL_ORIGIN = "tablica:local";
 
@@ -21,7 +11,6 @@ export type TimerState = { durationMs: number; endsAt: number | null; remainingM
 export const DEFAULT_VOTES = 3;
 export const DEFAULT_TIMER_MS = 5 * 60_000;
 
-// Column geometry shared by the board and the PNG export.
 export const COL_X0 = 40;
 export const COL_Y0 = 40;
 export const COL_W = 260;
@@ -46,8 +35,6 @@ const votesMap = (doc: Y.Doc) => doc.getMap<boolean>("votes");
 const timerMap = (doc: Y.Doc) => doc.getMap<number | null>("timer");
 const notesMap = (doc: Y.Doc) => doc.getMap<Y.Map<unknown>>("notes");
 
-/* ---------- Layout and columns ---------- */
-
 export const getLayout = (doc: Y.Doc): Layout => (meta(doc).get("layout") === "retro" ? "retro" : "free");
 
 export function listColumns(doc: Y.Doc): Column[] {
@@ -66,7 +53,6 @@ export function listColumns(doc: Y.Doc): Column[] {
 
 export const columnNoteX = (col: Column) => col.x + (COL_W - NOTE_W) / 2;
 
-/** Column under a point (a note's centre), only in the retro layout. */
 export function columnAt(doc: Y.Doc, x: number, y: number): string | null {
   if (getLayout(doc) !== "retro") return null;
   const col = listColumns(doc).find((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
@@ -75,7 +61,6 @@ export function columnAt(doc: Y.Doc, x: number, y: number): string | null {
 
 const noteCenter = (m: Y.Map<unknown>) => ({ x: ((m.get("x") as number) ?? 0) + NOTE_W / 2, y: ((m.get("y") as number) ?? 0) + 40 });
 
-/** Switching to retro the first time creates the default columns. */
 export function setLayout(doc: Y.Doc, layout: Layout) {
   doc.transact(() => {
     meta(doc).set("layout", layout);
@@ -90,7 +75,6 @@ export function setLayout(doc: Y.Doc, layout: Layout) {
         }),
       );
     }
-    // Notes already lying inside a column get pinned to it and centred.
     const cols = listColumns(doc);
     for (const m of notesMap(doc).values()) {
       const c = noteCenter(m);
@@ -101,8 +85,6 @@ export function setLayout(doc: Y.Doc, layout: Layout) {
     }
   });
 }
-
-/* ---------- Dot voting ---------- */
 
 const voteKey = (noteId: string, participant: string) => `${noteId}|${participant}`;
 
@@ -116,7 +98,6 @@ export function setVoting(doc: Y.Doc, on: boolean, perPerson?: number) {
   });
 }
 
-/** Votes per existing note; votes on deleted notes are ignored. */
 export function voteCounts(doc: Y.Doc): Map<string, number> {
   const notes = notesMap(doc);
   const counts = new Map<string, number>();
@@ -139,7 +120,6 @@ export function myVotes(doc: Y.Doc, participant: string): Set<string> {
 
 export const votesLeft = (doc: Y.Doc, participant: string) => votesPerPerson(doc) - myVotes(doc, participant).size;
 
-/** Adds or removes our vote; false when voting is off or no votes are left. */
 export function toggleVote(doc: Y.Doc, noteId: string, participant: string): boolean {
   if (!isVoting(doc) || !notesMap(doc).has(noteId)) return false;
   const key = voteKey(noteId, participant);
@@ -156,7 +136,6 @@ export function clearVotes(doc: Y.Doc) {
   doc.transact(() => votesMap(doc).clear());
 }
 
-/** Orders notes by votes, per column in retro or as a grid otherwise; one undoable step. */
 export function sortByVotes(doc: Y.Doc) {
   const counts = voteCounts(doc);
   const entries = [...notesMap(doc).entries()];
@@ -182,8 +161,6 @@ export function sortByVotes(doc: Y.Doc) {
     }
   }, LOCAL_ORIGIN);
 }
-
-/* ---------- Timer ---------- */
 
 export function getTimer(doc: Y.Doc): TimerState {
   const t = timerMap(doc);
@@ -212,7 +189,7 @@ export function setTimerMinutes(doc: Y.Doc, minutes: number) {
 
 export function startTimer(doc: Y.Doc, now = Date.now()) {
   const t = getTimer(doc);
-  const left = timeLeft(t, now) || t.durationMs; // restart after the time ran out
+  const left = timeLeft(t, now) || t.durationMs;
   doc.transact(() => {
     timerMap(doc).set("endsAt", now + left);
     timerMap(doc).set("remainingMs", null);
@@ -233,8 +210,6 @@ export function resetTimer(doc: Y.Doc) {
     timerMap(doc).set("remainingMs", null);
   });
 }
-
-/* ---------- Export ---------- */
 
 type ExportNote = { id: string; text: string; votes: number; x: number; y: number; color: string; column: string | null };
 
@@ -258,7 +233,6 @@ const mdLine = (n: ExportNote) => {
   return `- ${text}${n.votes ? ` — ${"●".repeat(n.votes)} ${n.votes}` : ""}`;
 };
 
-/** Columns become sections; notes are ordered by votes. */
 export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string {
   const notes = exportNotes(doc).sort((a, b) => b.votes - a.votes || a.y - b.y || a.x - b.x);
   const out = [`# Tablica „${room}” — ${date.toLocaleDateString("pl-PL")}`, ""];
@@ -279,8 +253,6 @@ export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string 
   return out.join("\n");
 }
 
-/* ---------- AI grouping ---------- */
-
 export type AiGroup = { title: string; noteIds: string[] };
 const GROUP_COLORS = ["#eef7ee", "#fdeeee", "#eef3fd", "#fdf6e3", "#f3eefd", "#eefaf9", "#fbeef6", "#f2f2ee"];
 
@@ -290,11 +262,6 @@ export function clearAiSummary(doc: Y.Doc) {
   doc.transact(() => meta(doc).delete("aiSummary"), LOCAL_ORIGIN);
 }
 
-/**
- * Applies an AI proposal as one undoable step: retro layout with a column per topic,
- * notes stacked in their columns, summary stored in meta. Notes deleted in the
- * meantime are skipped; notes added in the meantime stay where they are.
- */
 export function applyGrouping(doc: Y.Doc, groups: AiGroup[], summary: string) {
   const notes = notesMap(doc);
   doc.transact(() => {

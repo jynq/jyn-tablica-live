@@ -7,19 +7,14 @@ import { groupWithAi, MAX_NOTES, mockGrouping, prepareNotes, type AiBinding, typ
 
 export interface Env {
   Tablica: DurableObjectNamespace<Tablica>;
-  /** Token signing key: `.dev.vars` locally, `wrangler secret put TOKEN_SECRET` in production. */
   TOKEN_SECRET?: string;
-  /** Intentionally public password of the demo room. */
+  /** Intentionally public. */
   DEMO_PASSWORD: string;
   AUTH_LIMITER: RateLimit;
-  /** Workers AI binding; without it AI grouping is disabled. */
   AI?: AiBinding;
   AI_MODEL: string;
-  /** "1" replaces the model with a deterministic mock (tests; no account quota used). */
   AI_MOCK?: string;
-  /** Calls per room per hour. */
   AI_ROOM_LIMIT: string;
-  /** Calls per UTC day for the whole app, keeps usage within the free Workers AI allocation. */
   AI_DAILY_LIMIT: string;
 }
 
@@ -27,16 +22,12 @@ const DEMO_ROOM = "demo";
 const ROOM_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MIN_PASSWORD = 4;
 const MAX_PASSWORD = 200;
-/** After this many wrong passwords within FAILED_WINDOW_MS the room stops accepting attempts. */
 const MAX_FAILED = 20;
 const FAILED_WINDOW_MS = 10 * 60 * 1000;
-/** Past either limit the oldest half of the history is merged into one snapshot row. */
 const HISTORY_MAX_ROWS = 600;
 const HISTORY_MAX_BYTES = 4 * 1024 * 1024;
-/** Object holding the app-wide daily AI counter; the name can never match ROOM_ID. */
 const AI_QUOTA_OBJECT = "~ai-quota";
 const HOUR_MS = 60 * 60 * 1000;
-/** An empty Y.Doc encodes to two bytes. */
 const EMPTY_UPDATE_BYTES = 2;
 
 type HistoryRow = { ts: number; kind: "snapshot" | "update"; data: string };
@@ -49,11 +40,6 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s);
 }
 
-/**
- * One Durable Object per room. YServer speaks the Yjs sync and awareness protocol
- * over WebSockets; SQLite keeps the document, its edit history, the password hash
- * and the AI call log.
- */
 export class Tablica extends YServer<Env> {
   static callbackOptions = {
     debounceWait: 1000,
@@ -62,10 +48,8 @@ export class Tablica extends YServer<Env> {
   };
 
   private tablesReady = false;
-  /** Yjs updates since the last history row; flushed as one merged row. */
   private pending: Uint8Array[] = [];
   private pendingTs = 0;
-  /** Recent wrong-password timestamps; kept in memory, so they reset when the object is evicted. */
   private failed: number[] = [];
 
   private ensureTables() {
@@ -89,7 +73,6 @@ export class Tablica extends YServer<Env> {
   async onStart() {
     await super.onStart();
     this.ensureTables();
-    // Rooms created before history existed start their replay from the current state.
     const hasHistory = this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM history").one().n > 0;
     const state = Y.encodeStateAsUpdate(this.document);
     if (!hasHistory && state.length > EMPTY_UPDATE_BYTES) {
@@ -132,12 +115,10 @@ export class Tablica extends YServer<Env> {
     const snapshot = Y.mergeUpdates(oldest.map((r) => new Uint8Array(r.data)));
     this.ctx.storage.transactionSync(() => {
       sql.exec("DELETE FROM history WHERE seq <= ?", last.seq);
-      // Reusing the first seq keeps the snapshot at the start of the history.
       sql.exec("INSERT INTO history (seq, ts, kind, data) VALUES (?, ?, 'snapshot', ?)", oldest[0].seq, last.ts, snapshot);
     });
   }
 
-  /** RPC: full edit history for replay, including updates not yet flushed. */
   async history(): Promise<HistoryRow[]> {
     this.flushHistory();
     return this.ctx.storage.sql
@@ -153,10 +134,7 @@ export class Tablica extends YServer<Env> {
       .toArray()[0];
   }
 
-  /**
-   * Stores the password unless the room already has one. Hashing awaits, so two
-   * concurrent requests can both get here; the conflict clause lets only the first win.
-   */
+  /** Hashing awaits, so the conflict clause lets only the first concurrent request win. */
   private async storePassword(password: string): Promise<boolean> {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await hashPassword(password, salt);
@@ -170,13 +148,11 @@ export class Tablica extends YServer<Env> {
     return cursor.rowsWritten > 0;
   }
 
-  /** RPC: creates the room; false when it already exists. */
   async createRoom(password: string): Promise<boolean> {
     if (this.roomRow()) return false;
     return this.storePassword(password);
   }
 
-  /** RPC: checks the password. The demo room creates itself on first entry. */
   async join(password: string): Promise<JoinResult> {
     const now = Date.now();
     this.failed = this.failed.filter((t) => now - t < FAILED_WINDOW_MS);
@@ -193,7 +169,6 @@ export class Tablica extends YServer<Env> {
     return "wrong-password";
   }
 
-  /** RPC: note texts for AI grouping, read from the room document rather than taken from the client. */
   async noteTexts(): Promise<AiNote[]> {
     return [...this.document.getMap<Y.Map<unknown>>("notes").entries()]
       .map(([id, m]) => {
@@ -203,10 +178,6 @@ export class Tablica extends YServer<Env> {
       .filter((n) => n.text.trim().length > 0);
   }
 
-  /**
-   * RPC: takes a slot in an AI rate limit. A sliding hour when `windowEnd` is 0,
-   * otherwise a fixed window ending at `windowEnd` (the UTC day).
-   */
   async takeAiSlot(limit: number, windowStart: number, windowEnd: number): Promise<SlotResult> {
     this.ensureTables();
     const now = Date.now();
@@ -221,13 +192,11 @@ export class Tablica extends YServer<Env> {
     return { ok: true, left: limit - rows.length - 1 };
   }
 
-  /** RPC: gives back the most recent slot, so a call that never reached the model does not count. */
   async releaseAiSlot(): Promise<void> {
     this.ensureTables();
     this.ctx.storage.sql.exec("DELETE FROM ai_calls WHERE rowid = (SELECT MAX(rowid) FROM ai_calls)");
   }
 
-  /** RPC: restores the demo room; connected clients see the change live. */
   async resetDemo(): Promise<boolean> {
     if (this.name !== DEMO_ROOM) return false;
     seedDemo(this.document);
@@ -289,14 +258,13 @@ async function groupNotes(request: Request, env: Env, room: string, secret: stri
     return json({ ...result, roomLeft: roomSlot.left });
   } catch (e) {
     console.error("Workers AI:", e instanceof Error ? e.message : e);
-    // The model did not run, so neither limit should be charged.
     await Promise.all([stub.releaseAiSlot(), quota.releaseAiSlot()]);
     return json({ error: "AI jest teraz niedostępne albo darmowy limit konta na dziś się skończył. Spróbuj później." }, 503);
   }
 }
 
 async function handleApi(request: Request, env: Env, url: URL, secret: string): Promise<Response> {
-  const parts = url.pathname.split("/").filter(Boolean); // ["api", "rooms", id?, action?, sub?]
+  const parts = url.pathname.split("/").filter(Boolean);
   if (parts[1] !== "rooms") return json({ error: "Nie ma takiego adresu." }, 404);
   const room = parts[2];
   const action = parts[3];
@@ -364,7 +332,6 @@ export default {
 
     if (url.pathname.startsWith("/api/")) return handleApi(request, env, url, secret);
 
-    // Room sockets are rejected before they reach the Durable Object unless the token is valid.
     const guard = async (req: Request, lobby: { name: string }) => {
       const token = new URL(req.url).searchParams.get("token");
       if (!ROOM_ID.test(lobby.name) || !(await verifyToken(secret, token, lobby.name))) {

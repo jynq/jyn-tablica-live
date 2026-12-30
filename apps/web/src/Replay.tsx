@@ -30,7 +30,6 @@ function ReplayBoard({ doc }: { doc: Y.Doc }) {
   );
 }
 
-/** Read-only replay on a separate Y.Doc; the live board keeps syncing underneath. */
 export function Replay({ room, token, onExit }: { room: string; token: string; onExit: () => void }) {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [duration, setDuration] = useState(0);

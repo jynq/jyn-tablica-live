@@ -5,7 +5,6 @@ const key = (room: string) => `tablica-live:session:${room}`;
 export function getSession(room: string): Session | null {
   try {
     const s = JSON.parse(localStorage.getItem(key(room)) ?? "null") as Session | null;
-    // A minute of margin so we never connect with a token about to expire.
     if (s && typeof s.token === "string" && s.expiresAt > Date.now() + 60_000) return s;
   } catch {
     /* corrupted entry */
@@ -42,7 +41,6 @@ export async function createRoom(room: string, password: string): Promise<Sessio
   return store(room, await call("/api/rooms", { method: "POST", body: JSON.stringify({ name: room, password }) }));
 }
 
-/** False when the server rejects the token, null when the network failed. */
 export async function checkSession(room: string, token: string): Promise<boolean | null> {
   try {
     const res = await fetch(`/api/rooms/${room}/session`, { headers: { authorization: `Bearer ${token}` } });

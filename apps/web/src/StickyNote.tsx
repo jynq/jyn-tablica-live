@@ -6,7 +6,6 @@ import type { Peer, Point } from "./presence";
 type Props = {
   note: Note;
   autoFocus?: boolean;
-  /** Position while being dragged, by us or by a peer (from awareness). */
   dragPos: Point | null;
   remoteDrag: boolean;
   editors: Peer[];

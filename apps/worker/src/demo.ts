@@ -1,6 +1,5 @@
 import * as Y from "yjs";
 
-/** Sample notes of the demo room, in the shape defined by apps/web/src/notes.ts. */
 const DEMO_NOTES = [
   { x: 80, y: 80, color: "#cdeccf", text: "👋 Cześć! To jest wspólna tablica.\nOtwórz ją w drugiej karcie albo na telefonie." },
   { x: 320, y: 80, color: "#fff3a3", text: "Dwuklik w puste miejsce dodaje karteczkę." },

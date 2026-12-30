@@ -8,7 +8,6 @@ const fmt = (ms: number) => {
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** Short Web Audio beep; silent when the browser blocks audio. */
 function beep() {
   try {
     const ctx = new AudioContext();
@@ -29,7 +28,6 @@ function beep() {
   }
 }
 
-/** The document stores only the end time (or the time left while paused); each client counts down locally. */
 export function Timer({ doc }: { doc: Y.Doc }) {
   const timer = useYValue([doc.getMap("timer")], () => getTimer(doc));
   const [now, setNow] = useState(Date.now());
@@ -44,7 +42,6 @@ export function Timer({ doc }: { doc: Y.Doc }) {
     return () => clearInterval(id);
   }, [timer.endsAt]);
 
-  // Beep once per end time, and only for clients present when it ended.
   useEffect(() => {
     if (timer.endsAt === null) {
       setEnded(false);

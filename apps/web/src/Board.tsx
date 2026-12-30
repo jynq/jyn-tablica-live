@@ -16,13 +16,11 @@ type Props = {
   toBoard: (e: PointerEvent | MouseEvent) => Point;
   onPointerMove: (e: PointerEvent) => void;
   onPointerLeave: () => void;
-  /** Note we just added; it gets focus so typing can start right away. */
   focusId: string | null;
   onAdded: (id: string) => void;
   children?: ReactNode;
 };
 
-/** Re-renders on structure and position changes only; typing is handled inside SharedTextarea. */
 export const Board = forwardRef<HTMLDivElement, Props>(function Board(
   { doc, awareness, peers, author, participant, toBoard, onPointerMove, onPointerLeave, focusId, onAdded, children },
   ref,
@@ -48,7 +46,6 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
     return () => map.unobserveDeep(update);
   }, [doc]);
 
-  // While dragging, the position goes through awareness only; the document is updated on drop.
   const sendDrag = useMemo(
     () => throttle((drag: { id: string; x: number; y: number } | null) => setPresence(awareness, { drag }), 50),
     [awareness],

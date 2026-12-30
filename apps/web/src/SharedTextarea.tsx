@@ -6,7 +6,6 @@ type Props = {
   origin?: unknown;
   className: string;
   placeholder?: string;
-  /** Enter blurs instead of inserting a newline. */
   singleLine?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -14,10 +13,6 @@ type Props = {
   readOnly?: boolean;
 };
 
-/**
- * Binds a textarea to a Y.Text. Local edits become a minimal diff (common prefix and suffix)
- * so concurrent edits merge cleanly, and remote edits shift the local selection.
- */
 export function SharedTextarea({ text, origin = null, className, placeholder, singleLine, onFocus, onBlur, autoFocus, readOnly }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [value, setValue] = useState(() => text.toString());

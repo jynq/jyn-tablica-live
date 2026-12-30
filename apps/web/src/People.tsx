@@ -17,7 +17,6 @@ type Props = {
   onShare: () => void;
 };
 
-/** Everyone in the room as a tile with what they are doing right now. */
 export function People({ me, participant, peers, onReact, onRename, onShare }: Props) {
   return (
     <section className="people" aria-label="Osoby w pokoju" data-testid="people">

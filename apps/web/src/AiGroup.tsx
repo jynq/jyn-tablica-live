@@ -7,7 +7,6 @@ import { useYValue } from "./useY";
 
 export type AiGrouping = ReturnType<typeof useAiGrouping>;
 
-/** AI proposes topics and a summary; the board changes only on "Zastosuj", as one undoable step. */
 export function useAiGrouping(doc: Y.Doc, room: string, token: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +38,6 @@ export function useAiGrouping(doc: Y.Doc, room: string, token: string) {
   };
 }
 
-/** Sits above the board in the layout, so it never covers column headings. */
 export function AiPanel({ doc, ai }: { doc: Y.Doc; ai: AiGrouping }) {
   const summary = useYValue([doc.getMap("meta")], () => getAiSummary(doc));
   const { error, proposal } = ai;

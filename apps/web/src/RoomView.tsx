@@ -24,12 +24,11 @@ const CURSOR_INTERVAL_MS = 50;
 type Props = {
   room: string;
   token: string;
-  /** The server rejected the token; go back to the password screen. */
   onExpired: () => void;
 };
 
 export function Room({ room, token, onExpired }: Props) {
-  // useState rather than useMemo: Fast Refresh recomputes memos and would swap in an empty document.
+  // useState, not useMemo: Fast Refresh would replace the document.
   const [doc] = useState(() => new Y.Doc());
   const provider = useYProvider({ party: "tablica", room, doc, options: { params: { token } } });
   const awareness = provider.awareness;
@@ -55,7 +54,7 @@ export function Room({ room, token, onExpired }: Props) {
   useEffect(() => {
     let checking = false;
     const onStatus = (e: { status: string }) => setStatus(e.status);
-    // A socket rejected at startup never reports "disconnected", so check the token on every close.
+    // A socket rejected at startup never reports "disconnected".
     const onClose = async () => {
       if (checking) return;
       checking = true;
@@ -84,7 +83,6 @@ export function Room({ room, token, onExpired }: Props) {
     setPresence(awareness, { user: me, cursor: null, reaction: null, drag: null, editing: null, participant });
   }, [awareness, me, participant]);
 
-  // Clear our state on tab close so the cursor disappears for others immediately.
   useEffect(() => {
     const bye = () => awareness.setLocalState(null);
     window.addEventListener("pagehide", bye);
@@ -96,7 +94,7 @@ export function Room({ room, token, onExpired }: Props) {
     [awareness],
   );
 
-  // Created in an effect: StrictMode runs cleanup between its two mounts and would destroy a memoized instance.
+  // Created in an effect, because StrictMode cleanup would destroy a memoized instance.
   const [undo, setUndo] = useState<Y.UndoManager | null>(null);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   useEffect(() => {

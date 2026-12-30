@@ -1,7 +1,6 @@
 import { Icon } from "./Icon";
 import { setTheme, useTheme } from "./theme";
 
-/** The icon shows the theme you switch to. */
 export function ThemeToggle() {
   const dark = useTheme() === "dark";
   const label = dark ? "Włącz jasny wygląd" : "Włącz ciemny wygląd";

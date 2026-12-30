@@ -23,7 +23,6 @@ export function saveUser(user: User) {
   localStorage.setItem(KEY, JSON.stringify(user));
 }
 
-/** Stable per-browser participant id, used for votes. */
 export function getParticipantId(): string {
   const key = "tablica-live:participant";
   let id = localStorage.getItem(key);

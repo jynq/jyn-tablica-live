@@ -1,18 +1,10 @@
-// End-to-end sync test: independent Yjs clients connect to a fresh password room
-// and check access control, live sync, persistence and every board feature.
-//
-// Usage: `npm run dev` in another terminal, then `npm run test:sync`
-//   HOST=localhost:5317 npm run test:sync
-//   ROOM=my-room PASSWORD=secret CHECK="expected text" npm run test:sync   (only checks an existing room)
 import YProvider from "y-partyserver/provider";
 import * as Y from "yjs";
-// The app's own modules; Node runs the .ts files with type stripping.
 import { addNote, createUndoManager, deleteNote, listNotes, moveNote, setNoteColor, LOCAL_ORIGIN } from "../apps/web/src/notes.ts";
 import * as M from "../apps/web/src/meeting.ts";
 import { buildTimeline, ReplayDoc, stepIndexAt, stepIndexAtTime } from "../apps/web/src/history.ts";
 
 const HOST = process.env.HOST ?? "localhost:5317";
-// http/ws locally, https/wss for a public host.
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(HOST);
 const HTTP = LOCAL ? "http" : "https";
 const WS = LOCAL ? "ws" : "wss";
@@ -28,7 +20,7 @@ async function api(path, { method = "GET", body, token, ip } = {}) {
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
-      // Local only: Cloudflare sets this header itself and rejects a forged one (403).
+      // Local only: Cloudflare rejects a forged header.
       ...(ip && LOCAL ? { "cf-connecting-ip": ip } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -36,7 +28,6 @@ async function api(path, { method = "GET", body, token, ip } = {}) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-/** Raw WebSocket: resolves "open" when accepted, "rejected" otherwise. */
 function rawConnect(room, token) {
   const url = `${WS}://${HOST}/parties/tablica/${room}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   return new Promise((resolve) => {
@@ -52,7 +43,7 @@ function client(name, room = ROOM, token = TOKEN) {
   const doc = new Y.Doc();
   const provider = new YProvider(HOST, room, doc, {
     party: "tablica",
-    disableBc: true, // sync through the server only
+    disableBc: true,
     params: { token },
   });
   return { name, doc, text: doc.getText("notatka"), provider };
@@ -106,7 +97,6 @@ async function main() {
   await waitFor(() => a.text.toString() === "Cześć z A i z B", "A widzi tekst B");
   ok("zmiana z B widoczna w A");
 
-  // Concurrent edits must converge to the same text on both clients.
   a.text.insert(0, "[A] ");
   b.text.insert(b.text.length, " [B]");
   await waitFor(() => a.text.toString() === b.text.toString() && a.text.toString().includes("[A]") && a.text.toString().includes("[B]"), "zbieżność");
@@ -116,7 +106,7 @@ async function main() {
   close(a);
   close(b);
   ok("A i B rozłączone");
-  await new Promise((r) => setTimeout(r, 2500)); // wait for the debounced save after everyone left
+  await new Promise((r) => setTimeout(r, 2500));
 
   const c = client("C");
   await synced(c);
@@ -284,7 +274,6 @@ async function testHistory() {
   expect(listNotes(a.doc).find((n) => n.id === id).text.toString() === "wersja 2", "odtwarzanie nie zmienia żywej tablicy");
 
   if (LOCAL) {
-    // Over 600 separate rows: every history request flushes pending updates as a new row.
     for (let i = 0; i < 620; i++) {
       text.insert(text.length, i % 10 === 0 ? "\n" : ".");
       await sleep(8);
@@ -301,7 +290,6 @@ async function testHistory() {
   close(a);
 }
 
-// Runs against the AI mock (AI_MOCK=1 in .dev.vars), so no Workers AI quota is used.
 async function testAi() {
   console.log("\nGrupowanie AI (atrapa):");
   const room = `${ROOM}-ai`;
@@ -342,7 +330,6 @@ async function testAi() {
   expect(M.getLayout(b.doc) === "free" && !M.getAiSummary(b.doc) && listNotes(b.doc).every((n) => n.column === null), "„Cofnij” przywraca poprzedni układ w całości");
   undo.destroy();
 
-  // One successful call so far; 401 and 400 responses do not count towards the hourly limit of 5.
   const statuses = [];
   for (let i = 0; i < 5; i++) statuses.push((await group(token)).status);
   expect(statuses.join(",") === "200,200,200,200,429", `limit pokoju: ${statuses.join(",")}`);
@@ -372,7 +359,6 @@ async function testHardening() {
   expect(M.listColumns(doc)[0].color === "#f2f2ee", "to samo dla koloru kolumny");
 }
 
-// 10/min per IP and room (Rate Limiting binding) and 20 wrong passwords per 10 min per room (Durable Object).
 async function testRateLimit() {
   console.log("\nLimit prób hasła:");
   const room = `${ROOM}-limit`;
@@ -380,7 +366,6 @@ async function testRateLimit() {
   if (created.status !== 201) throw new Error(`nie udało się założyć pokoju do testu limitu: ${created.status}`);
 
   if (!LOCAL) {
-    // In production the IP cannot be spoofed and counting is approximate, so only check that a 429 shows up.
     const statuses = [];
     for (let i = 0; i < 15; i++) statuses.push((await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" } })).status);
     expect(statuses.slice(0, 5).every((s) => s === 401), "pierwsze próby ze złym hasłem: 401");
@@ -398,7 +383,6 @@ async function testRateLimit() {
   const otherIp = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip: `${ip}9` });
   expect(otherIp.status === 200, "inny IP nadal może wejść z dobrym hasłem");
 
-  // Guessing from many IPs: the room object locks after 20 wrong passwords.
   for (let i = 0; i < 10; i++) await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: "zle" }, ip: `198.51.100.${i}` });
   const locked = await api(`/api/rooms/${room}/join`, { method: "POST", body: { password: PASSWORD }, ip: "192.0.2.77" });
   expect(locked.status === 429 && /błędnych haseł/.test(locked.data.error), "po 20 błędnych hasłach z różnych IP pokój chwilowo blokuje próby (429)");
@@ -468,7 +452,7 @@ async function testNotes() {
   await Promise.all([synced(a), synced(b)]);
   const note = (c, id) => listNotes(c.doc).find((n) => n.id === id);
   const undoA = createUndoManager(a.doc);
-  undoA.captureTimeout = 0; // every change is its own undo step
+  undoA.captureTimeout = 0;
 
   const id = addNote(a.doc, { x: 100, y: 120, author: "Test A", text: "Pomysł" });
   await waitFor(() => note(b, id)?.text.toString() === "Pomysł", "B widzi nową karteczkę");
@@ -487,7 +471,7 @@ async function testNotes() {
   await waitFor(() => note(a, id)?.color === "#c7e3ff", "A widzi kolor z B");
   ok("zmiana koloru z B widoczna w A");
 
-  undoA.undo(); // reverts A's move but not B's colour or text
+  undoA.undo();
   await waitFor(() => note(b, id)?.x === 100, "B widzi cofnięcie A");
   const nb = note(b, id);
   if (nb.color !== "#c7e3ff" || nb.text.toString() !== "Pomysł z B") throw new Error("cofnięcie A ruszyło zmiany B");

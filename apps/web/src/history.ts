@@ -1,10 +1,5 @@
 import * as Y from "yjs";
 
-/**
- * Room history replay. The server returns rows { ts, kind, data (base64) }: a snapshot first,
- * then merged Yjs updates. The state at step i is updates 0..i applied to a fresh Y.Doc,
- * separate from the live board. Gaps between steps count as at most MAX_GAP_MS of playback.
- */
 export type HistoryRow = { ts: number; kind: "snapshot" | "update"; data: string };
 export type Step = { ts: number; at: number; update: Uint8Array };
 
@@ -27,7 +22,6 @@ export function buildTimeline(rows: HistoryRow[]): { steps: Step[]; duration: nu
   return { steps, duration: at };
 }
 
-/** Last step reached at playback time `at`, or -1 before the first one. */
 export function stepIndexAt(steps: Step[], at: number): number {
   let lo = 0;
   let hi = steps.length - 1;
@@ -42,7 +36,6 @@ export function stepIndexAt(steps: Step[], at: number): number {
   return found;
 }
 
-/** Last step with a real timestamp <= ts. */
 export function stepIndexAtTime(steps: Step[], ts: number): number {
   let found = -1;
   steps.forEach((s, i) => {
@@ -51,12 +44,11 @@ export function stepIndexAtTime(steps: Step[], ts: number): number {
   return found;
 }
 
-/** Applies steps incrementally going forward and rebuilds from scratch when seeking back. */
 export class ReplayDoc {
   doc = new Y.Doc();
   applied = -1;
   private steps: Step[];
-  // No parameter property: Node runs this file in the test with type stripping only.
+  // No parameter property: the test runs this file with Node type stripping.
   constructor(steps: Step[]) {
     this.steps = steps;
   }

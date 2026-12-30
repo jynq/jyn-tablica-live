@@ -10,7 +10,6 @@ export function roomFromPath(pathname: string): string | null {
   return ROOM_ID.test(id) ? id : null;
 }
 
-/** Accepts a full link, a /r/:id path or a bare room name. */
 export function roomFromInput(input: string): string | null {
   const s = input.trim();
   if (!s) return null;
