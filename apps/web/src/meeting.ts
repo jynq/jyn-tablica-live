@@ -20,11 +20,7 @@ export const COL_H = 1500;
 const NOTE_W = 200;
 const NOTE_STEP_Y = 180;
 
-const RETRO_COLUMNS = [
-  { title: "Dobrze 👍", color: "#e3f6e6" },
-  { title: "Źle 👎", color: "#fde7ea" },
-  { title: "Do zrobienia ✅", color: "#e5f0ff" },
-];
+const RETRO_COLORS = ["#e3f6e6", "#fde7ea", "#e5f0ff"];
 
 const safeColor = (value: unknown, fallback: string) =>
   typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value) ? value : fallback;
@@ -61,16 +57,16 @@ export function columnAt(doc: Y.Doc, x: number, y: number): string | null {
 
 const noteCenter = (m: Y.Map<unknown>) => ({ x: ((m.get("x") as number) ?? 0) + NOTE_W / 2, y: ((m.get("y") as number) ?? 0) + 40 });
 
-export function setLayout(doc: Y.Doc, layout: Layout) {
+export function setLayout(doc: Y.Doc, layout: Layout, retroColumns: string[]) {
   doc.transact(() => {
     meta(doc).set("layout", layout);
     if (layout === "retro" && columnsArr(doc).length === 0) {
       columnsArr(doc).push(
-        RETRO_COLUMNS.map((c) => {
+        retroColumns.map((title, i) => {
           const m = new Y.Map<unknown>();
           m.set("id", crypto.randomUUID());
-          m.set("title", new Y.Text(c.title));
-          m.set("color", c.color);
+          m.set("title", new Y.Text(title));
+          m.set("color", RETRO_COLORS[i % RETRO_COLORS.length]);
           return m;
         }),
       );
@@ -228,27 +224,37 @@ export function exportNotes(doc: Y.Doc): ExportNote[] {
     }));
 }
 
-const mdLine = (n: ExportNote) => {
-  const text = n.text ? n.text.replace(/\s*\n\s*/g, " / ") : "(pusta karteczka)";
+export type ExportText = {
+  locale: string;
+  heading: (room: string, date: string) => string;
+  summary: string;
+  column: string;
+  emptyNote: string;
+  noNotes: string;
+  outside: string;
+};
+
+const mdLine = (n: ExportNote, emptyNote: string) => {
+  const text = n.text ? n.text.replace(/\s*\n\s*/g, " / ") : emptyNote;
   return `- ${text}${n.votes ? ` — ${"●".repeat(n.votes)} ${n.votes}` : ""}`;
 };
 
-export function toMarkdown(doc: Y.Doc, room: string, date = new Date()): string {
+export function toMarkdown(doc: Y.Doc, room: string, text: ExportText, date = new Date()): string {
   const notes = exportNotes(doc).sort((a, b) => b.votes - a.votes || a.y - b.y || a.x - b.x);
-  const out = [`# Tablica „${room}” — ${date.toLocaleDateString("pl-PL")}`, ""];
+  const lines = (list: ExportNote[]) => (list.length ? list.map((n) => mdLine(n, text.emptyNote)) : [`_${text.noNotes}_`]);
+  const out = [`# ${text.heading(room, date.toLocaleDateString(text.locale))}`, ""];
   const summary = getAiSummary(doc);
-  if (summary) out.push("## Podsumowanie (AI)", "", summary, "");
+  if (summary) out.push(`## ${text.summary}`, "", summary, "");
   if (getLayout(doc) === "retro") {
     const cols = listColumns(doc);
     for (const col of cols) {
-      out.push(`## ${col.title.toString().trim() || "Kolumna"}`, "");
-      const inCol = notes.filter((n) => n.column === col.id);
-      out.push(...(inCol.length ? inCol.map(mdLine) : ["_brak karteczek_"]), "");
+      out.push(`## ${col.title.toString().trim() || text.column}`, "");
+      out.push(...lines(notes.filter((n) => n.column === col.id)), "");
     }
     const rest = notes.filter((n) => !cols.some((c) => c.id === n.column));
-    if (rest.length) out.push("## Poza kolumnami", "", ...rest.map(mdLine), "");
+    if (rest.length) out.push(`## ${text.outside}`, "", ...lines(rest), "");
   } else {
-    out.push(...(notes.length ? notes.map(mdLine) : ["_brak karteczek_"]), "");
+    out.push(...lines(notes), "");
   }
   return out.join("\n");
 }

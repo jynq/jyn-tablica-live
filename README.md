@@ -2,7 +2,7 @@
 
 **English** | [Polski](README.pl.md)
 
-A shared sticky-note board for retrospectives and brainstorming, edited live by several people. The interface is in Polish.
+A shared sticky-note board for retrospectives and brainstorming, edited live by several people. Polish and English interface.
 
 **Live:** https://tablica-live.jyn.com.pl (demo room password: `tablica-demo`)
 

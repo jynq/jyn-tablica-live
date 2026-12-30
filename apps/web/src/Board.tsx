@@ -5,6 +5,7 @@ import { addNote, deleteNote, getNotes, listNotes, moveNote, NOTE_MIN_HEIGHT, NO
 import { throttle, type Awareness, type Peer, type Point, setPresence } from "./presence";
 import { COL_HEADER, columnAt, columnNoteX, getLayout, isVoting, listColumns, myVotes, toggleVote, voteCounts, type Column } from "./meeting";
 import { Columns } from "./Columns";
+import { useText } from "./language";
 import { useYValue } from "./useY";
 
 type Props = {
@@ -25,6 +26,7 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
   { doc, awareness, peers, author, participant, toBoard, onPointerMove, onPointerLeave, focusId, onAdded, children },
   ref,
 ) {
+  const text = useText();
   const [notes, setNotes] = useState(() => listNotes(doc));
   const [localDrag, setLocalDrag] = useState<{ id: string; pos: Point } | null>(null);
   const metaTypes = [doc.getMap("meta"), doc.getArray("columns"), doc.getMap("votes"), doc.getMap("notes")];
@@ -92,7 +94,7 @@ export const Board = forwardRef<HTMLDivElement, Props>(function Board(
       {board.layout === "retro" && <Columns columns={board.columns} counts={perColumn} onAdd={addToColumn} />}
       {notes.length === 0 && board.layout === "free" && (
         <div className="board-empty" style={{ minHeight: NOTE_MIN_HEIGHT }}>
-          Kliknij dwukrotnie w dowolnym miejscu albo użyj „Karteczka”, żeby dodać pierwszą karteczkę.
+          {text.board.empty}
         </div>
       )}
       {notes.map((n) => {

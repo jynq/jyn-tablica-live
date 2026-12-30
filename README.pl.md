@@ -2,7 +2,7 @@
 
 [English](README.md) | **Polski**
 
-Wspólna tablica z karteczkami do retrospektyw i burz mózgów, edytowana na żywo przez kilka osób. Interfejs po polsku.
+Wspólna tablica z karteczkami do retrospektyw i burz mózgów, edytowana na żywo przez kilka osób. Interfejs po polsku i po angielsku.
 
 **Na żywo:** https://tablica-live.jyn.com.pl (hasło do pokoju demo: `tablica-demo`)
 
@@ -18,7 +18,7 @@ Synchronizacja to Yjs przez WebSockety; każdy pokój to Cloudflare Durable Obje
 
 ## Instalacja
 
-Wymaga Node.js 22.12 or newer.
+Wymaga Node.js 22.12 lub nowszego.
 
 ```bash
 git clone https://github.com/jynq/jyn-tablica-live.git

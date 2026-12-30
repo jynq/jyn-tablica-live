@@ -1,4 +1,5 @@
 import type * as Y from "yjs";
+import { getText } from "./language";
 import { COL_HEADER, exportNotes, getLayout, listColumns, toMarkdown } from "./meeting";
 
 export function downloadBlob(blob: Blob, name: string) {
@@ -14,7 +15,7 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 
 export async function copyMarkdown(doc: Y.Doc, room: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(toMarkdown(doc, room));
+    await navigator.clipboard.writeText(toMarkdown(doc, room, getText().exported));
     return true;
   } catch {
     return false;
@@ -22,7 +23,7 @@ export async function copyMarkdown(doc: Y.Doc, room: string): Promise<boolean> {
 }
 
 export function downloadMarkdown(doc: Y.Doc, room: string) {
-  downloadBlob(new Blob([toMarkdown(doc, room)], { type: "text/markdown;charset=utf-8" }), `tablica-${room}-${stamp()}.md`);
+  downloadBlob(new Blob([toMarkdown(doc, room, getText().exported)], { type: "text/markdown;charset=utf-8" }), `tablica-${room}-${stamp()}.md`);
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
@@ -95,6 +96,6 @@ export function downloadPng(doc: Y.Doc, room: string) {
 
   ctx.fillStyle = "#999";
   ctx.font = "12px system-ui, sans-serif";
-  ctx.fillText(`Tablica Live · ${room} · ${new Date().toLocaleString("pl-PL")}`, 20, H - 14);
+  ctx.fillText(`Tablica Live · ${room} · ${new Date().toLocaleString(getText().locale)}`, 20, H - 14);
   canvas.toBlob((blob) => blob && downloadBlob(blob, `tablica-${room}-${stamp()}.png`), "image/png");
 }

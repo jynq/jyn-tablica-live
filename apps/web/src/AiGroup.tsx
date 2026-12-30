@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type * as Y from "yjs";
 import { aiGroup, type AiProposal } from "./api";
+import { useText } from "./language";
 import { applyGrouping, clearAiSummary, getAiSummary } from "./meeting";
 import { listNotes } from "./notes";
 import { useYValue } from "./useY";
@@ -39,18 +40,19 @@ export function useAiGrouping(doc: Y.Doc, room: string, token: string) {
 }
 
 export function AiPanel({ doc, ai }: { doc: Y.Doc; ai: AiGrouping }) {
+  const { ai: text } = useText();
   const summary = useYValue([doc.getMap("meta")], () => getAiSummary(doc));
   const { error, proposal } = ai;
 
   if (proposal) {
     const texts = new Map(listNotes(doc).map((n) => [n.id, n.text.toString()]));
     return (
-      <section className="panel ai-proposal" aria-label="Propozycja grupowania" data-testid="ai-proposal">
+      <section className="panel ai-proposal" aria-label={text.label} data-testid="ai-proposal">
         <div className="ai-head">
-          <strong>Propozycja AI</strong>
+          <strong>{text.title}</strong>
           <span className="muted">
-            Tematy: {proposal.groups.length} · {proposal.model}
-            {proposal.roomLeft !== undefined && ` · zostało ${proposal.roomLeft} w tej godzinie`}
+            {text.topics(proposal.groups.length)} · {proposal.model}
+            {proposal.roomLeft !== undefined && ` · ${text.left(proposal.roomLeft)}`}
           </span>
         </div>
         {proposal.summary && <p>{proposal.summary}</p>}
@@ -58,14 +60,14 @@ export function AiPanel({ doc, ai }: { doc: Y.Doc; ai: AiGrouping }) {
           {proposal.groups.map((g, i) => (
             <section key={i} className="ai-group-card">
               <h4>{g.title} <span className="muted">{g.noteIds.length}</span></h4>
-              <ul>{g.noteIds.map((id) => <li key={id}>{(texts.get(id) ?? "(usunięta)").slice(0, 90)}</li>)}</ul>
+              <ul>{g.noteIds.map((id) => <li key={id}>{(texts.get(id) ?? text.removed).slice(0, 90)}</li>)}</ul>
             </section>
           ))}
         </div>
         <div className="ai-actions">
-          <span className="muted">Karteczki trafią do kolumn tematów. „Cofnij” przywróci poprzedni układ.</span>
-          <button type="button" className="btn" onClick={ai.reject} data-testid="ai-reject">Odrzuć</button>
-          <button type="button" className="btn btn-primary" onClick={ai.apply} data-testid="ai-apply">Zastosuj</button>
+          <span className="muted">{text.hint}</span>
+          <button type="button" className="btn" onClick={ai.reject} data-testid="ai-reject">{text.reject}</button>
+          <button type="button" className="btn btn-primary" onClick={ai.apply} data-testid="ai-apply">{text.apply}</button>
         </div>
       </section>
     );
@@ -76,14 +78,14 @@ export function AiPanel({ doc, ai }: { doc: Y.Doc; ai: AiGrouping }) {
       {error && (
         <div className="panel panel-error" role="alert" data-testid="ai-error">
           <p>{error}</p>
-          <button type="button" className="btn btn-small" onClick={ai.dismissError}>Zamknij</button>
+          <button type="button" className="btn btn-small" onClick={ai.dismissError}>{text.close}</button>
         </div>
       )}
       {summary && ai.showSummary && (
         <div className="panel" data-testid="ai-summary">
-          <p><strong>Podsumowanie (AI)</strong> {summary}</p>
-          <button type="button" className="btn btn-small" onClick={ai.hideSummary}>Schowaj</button>
-          <button type="button" className="btn btn-small" onClick={() => clearAiSummary(doc)} title="Usuń podsumowanie u wszystkich">Usuń</button>
+          <p><strong>{text.summary}</strong> {summary}</p>
+          <button type="button" className="btn btn-small" onClick={ai.hideSummary}>{text.hide}</button>
+          <button type="button" className="btn btn-small" onClick={() => clearAiSummary(doc)} title={text.removeHint}>{text.remove}</button>
         </div>
       )}
     </>
