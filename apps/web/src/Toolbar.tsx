@@ -3,6 +3,8 @@ import type * as Y from "yjs";
 import type { AiGrouping } from "./AiGroup";
 import { copyMarkdown, downloadMarkdown, downloadPng } from "./exportBoard";
 import { Icon, type IconName } from "./Icon";
+import { LANGUAGES, type Language } from "./i18n";
+import { setLanguage, useLanguage, useText } from "./language";
 import { clearVotes, getLayout, isVoting, myVotes, setLayout, setVoting, sortByVotes, voteCounts, votesPerPerson } from "./meeting";
 import { useYValue } from "./useY";
 
@@ -59,6 +61,8 @@ type Props = {
 };
 
 export function Toolbar({ doc, room, participant, history, ai, onAdd, onUndo, onRedo, onReplay, onClearDemo, onNotice }: Props) {
+  const language = useLanguage();
+  const { language: languageLabel, tools: text, board } = useText();
   const s = useYValue([doc.getMap("meta"), doc.getMap("votes"), doc.getMap("notes")], () => ({
     retro: getLayout(doc) === "retro",
     voting: isVoting(doc),
@@ -68,34 +72,40 @@ export function Toolbar({ doc, room, participant, history, ai, onAdd, onUndo, on
   }));
 
   return (
-    <nav className="tools" aria-label="Narzędzia">
-      <Tool icon="plus" label="Karteczka" title="Dodaj karteczkę. Dwuklik na tablicy też ją dodaje" onClick={onAdd} primary testId="add-note" />
-      <Tool icon="undo" label="Cofnij" title="Cofnij swoją zmianę (⌘Z / Ctrl+Z)" onClick={onUndo} disabled={!history.canUndo} />
-      <Tool icon="redo" label="Ponów" title="Ponów (⇧⌘Z / Ctrl+Y)" onClick={onRedo} disabled={!history.canRedo} />
-      <Tool icon="columns" label="Kolumny" title={s.retro ? "Wróć do wolnej tablicy" : "Podziel tablicę na kolumny"} onClick={() => setLayout(doc, s.retro ? "free" : "retro")} pressed={s.retro} testId="layout" />
+    <nav className="tools" aria-label={text.label}>
+      <Tool icon="plus" label={text.note} title={text.noteHint} onClick={onAdd} primary testId="add-note" />
+      <Tool icon="undo" label={text.undo} title={text.undoHint} onClick={onUndo} disabled={!history.canUndo} />
+      <Tool icon="redo" label={text.redo} title={text.redoHint} onClick={onRedo} disabled={!history.canRedo} />
+      <Tool icon="columns" label={text.columns} title={s.retro ? text.toFree : text.toColumns} onClick={() => setLayout(doc, s.retro ? "free" : "retro", board.retroColumns)} pressed={s.retro} testId="layout" />
       <Tool
         icon="vote"
-        label={s.voting ? `Głosy ${s.perPerson - s.used}/${s.perPerson}` : "Głosuj"}
-        title={s.voting ? "Tyle głosów Ci zostało. Kliknij, aby zakończyć głosowanie" : "Zacznij głosowanie"}
+        label={s.voting ? text.votes(s.perPerson - s.used, s.perPerson) : text.vote}
+        title={s.voting ? text.endVoting : text.startVoting}
         onClick={() => setVoting(doc, !s.voting)}
         pressed={s.voting}
         testId="voting-toggle"
       />
-      <Tool icon="group" label={ai.busy ? "Grupuję…" : "Pogrupuj"} title="AI proponuje tematy i podsumowanie. Nic się nie zmienia, dopóki nie klikniesz „Zastosuj”" onClick={ai.ask} disabled={ai.busy} testId="ai-group" />
-      <Tool icon="history" label="Historia" title="Zobacz, jak powstawała tablica" onClick={onReplay} testId="replay-open" />
-      <Menu label="Więcej">
+      <Tool icon="group" label={ai.busy ? text.grouping : text.group} title={text.groupHint} onClick={ai.ask} disabled={ai.busy} testId="ai-group" />
+      <Tool icon="history" label={text.history} title={text.historyHint} onClick={onReplay} testId="replay-open" />
+      <Menu label={text.more}>
         <label className="menu-field">
-          Głosów na osobę
+          {text.votesPerPerson}
           <select value={s.perPerson} onChange={(e) => setVoting(doc, s.voting, Number(e.target.value))}>
             {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        {s.total > 0 && <button type="button" onClick={() => sortByVotes(doc)} title="Da się cofnąć" data-testid="sort-votes">Ułóż według głosów</button>}
-        {s.total > 0 && <button type="button" onClick={() => window.confirm("Usunąć wszystkie głosy u wszystkich?") && clearVotes(doc)}>Wyczyść głosy</button>}
-        <button type="button" onClick={async () => onNotice((await copyMarkdown(doc, room)) ? "Skopiowano Markdown" : "Nie udało się skopiować")} data-testid="export-md-copy">Kopiuj jako Markdown</button>
-        <button type="button" onClick={() => downloadMarkdown(doc, room)}>Pobierz plik .md</button>
-        <button type="button" onClick={() => downloadPng(doc, room)} data-testid="export-png">Pobierz obraz PNG</button>
-        {onClearDemo && <button type="button" onClick={onClearDemo} data-testid="reset-demo">Wyczyść demo</button>}
+        <label className="menu-field">
+          {languageLabel}
+          <select value={language} onChange={(e) => setLanguage(e.target.value as Language)} data-testid="language">
+            {LANGUAGES.map((code) => <option key={code} value={code}>{code.toUpperCase()}</option>)}
+          </select>
+        </label>
+        {s.total > 0 && <button type="button" onClick={() => sortByVotes(doc)} title={text.sortHint} data-testid="sort-votes">{text.sortByVotes}</button>}
+        {s.total > 0 && <button type="button" onClick={() => window.confirm(text.confirmClearVotes) && clearVotes(doc)}>{text.clearVotes}</button>}
+        <button type="button" onClick={async () => onNotice((await copyMarkdown(doc, room)) ? text.copied : text.copyFailed)} data-testid="export-md-copy">{text.copyMarkdown}</button>
+        <button type="button" onClick={() => downloadMarkdown(doc, room)}>{text.downloadMarkdown}</button>
+        <button type="button" onClick={() => downloadPng(doc, room)} data-testid="export-png">{text.downloadPng}</button>
+        {onClearDemo && <button type="button" onClick={onClearDemo} data-testid="reset-demo">{text.resetDemo}</button>}
       </Menu>
     </nav>
   );

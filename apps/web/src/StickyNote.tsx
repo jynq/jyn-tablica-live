@@ -1,6 +1,7 @@
 import { useRef, type CSSProperties, type PointerEvent } from "react";
 import { SharedTextarea } from "./SharedTextarea";
 import { LOCAL_ORIGIN, NOTE_COLORS, type Note } from "./notes";
+import { useText } from "./language";
 import type { Peer, Point } from "./presence";
 
 type Props = {
@@ -22,6 +23,7 @@ type Props = {
 };
 
 export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBoard, onDrag, onDrop, onColor, onDelete, onEditing, votes, myVote, voting, onVote }: Props) {
+  const { note: text } = useText();
   const grab = useRef<{ dx: number; dy: number; pos: Point } | null>(null);
   const pos = dragPos ?? note;
   const editor = editors[0];
@@ -64,13 +66,13 @@ export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBo
       } as CSSProperties}
       data-editing={editor ? "true" : undefined}
     >
-      <div className="note-head" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} title="Przeciągnij, aby przesunąć">
+      <div className="note-head" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} title={text.drag}>
         <div className="note-colors">
           {NOTE_COLORS.map((c) => (
-            <button key={c} type="button" className={`swatch${c === note.color ? " swatch-on" : ""}`} style={{ background: c }} onClick={() => onColor(note.id, c)} aria-label="Zmień kolor" />
+            <button key={c} type="button" className={`swatch${c === note.color ? " swatch-on" : ""}`} style={{ background: c }} onClick={() => onColor(note.id, c)} aria-label={text.color} />
           ))}
         </div>
-        <button type="button" className="note-delete" onClick={() => onDelete(note.id)} aria-label="Usuń karteczkę" title="Usuń">
+        <button type="button" className="note-delete" onClick={() => onDelete(note.id)} aria-label={text.remove} title={text.remove}>
           ×
         </button>
       </div>
@@ -78,23 +80,23 @@ export function StickyNote({ note, autoFocus, dragPos, remoteDrag, editors, toBo
         text={note.text}
         origin={LOCAL_ORIGIN}
         className="note-text"
-        placeholder="Pomysł…"
+        placeholder={text.placeholder}
         autoFocus={autoFocus}
         onFocus={() => onEditing(note.id)}
         onBlur={() => onEditing(null)}
         readOnly={voting}
       />
       {voting && (
-        <button type="button" className="vote-overlay" onClick={() => onVote(note.id)} data-testid="vote" aria-label={myVote ? "Cofnij swój głos" : "Zagłosuj na tę karteczkę"} title={myVote ? "Kliknij, aby cofnąć głos" : "Kliknij, aby zagłosować"} />
+        <button type="button" className="vote-overlay" onClick={() => onVote(note.id)} data-testid="vote" aria-label={myVote ? text.unvote : text.vote} title={myVote ? text.unvote : text.vote} />
       )}
       {votes > 0 && (
-        <span className={`vote-badge${myVote ? " vote-badge-mine" : ""}`} data-testid="vote-count" title={`${votes} ${votes === 1 ? "głos" : "głosy"}`}>
+        <span className={`vote-badge${myVote ? " vote-badge-mine" : ""}`} data-testid="vote-count" title={text.votes(votes)}>
           {"●".repeat(Math.min(votes, 5))}{votes > 5 ? "+" : ""} {votes}
         </span>
       )}
       {editor && (
         <span className="note-editor" style={{ background: editor.user.color }}>
-          edytuje: {editors.map((p) => p.user.name).join(", ")}
+          {text.editing(editors.map((p) => p.user.name).join(", "))}
         </span>
       )}
     </div>

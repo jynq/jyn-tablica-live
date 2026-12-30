@@ -57,6 +57,8 @@ code { background: var(--lift); padding: 2px 7px; border-radius: 6px; }
 
 .home { min-height: 100vh; box-sizing: border-box; padding: 24px clamp(20px, 4vw, 56px); display: flex; flex-direction: column; }
 .home-head { display: flex; align-items: center; justify-content: space-between; }
+.home-options, .languages { display: flex; align-items: center; gap: 6px; }
+.home-foot { padding-top: 24px; color: var(--dim); font-size: 0.85rem; }
 .home-form { margin: auto 0; padding: 48px 0; }
 .home-form p { margin: 16px 0 0; line-height: 1.45; }
 .home-form .home-product { color: var(--dim); font-size: 1.15rem; margin: 0 0 16px; max-width: 40em; }
@@ -244,4 +246,10 @@ code { background: var(--lift); padding: 2px 7px; border-radius: 6px; }
 @media (prefers-reduced-motion: reduce) {
   .timer-ended { animation: none; }
   .btn, .tool, .theme-toggle, .replay-note { transition: none; }
+}
+
+:root[data-theme-switching]::view-transition-old(root),
+:root[data-theme-switching]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { revealTheme } from "./revealTheme";
 
 export type Theme = "dark" | "light";
 
@@ -13,8 +14,8 @@ function apply(theme: Theme) {
   listeners.forEach((fn) => fn());
 }
 
-export function setTheme(theme: Theme) {
-  apply(theme);
+export function setTheme(theme: Theme, origin: Element) {
+  revealTheme(origin, () => apply(theme));
   try {
     localStorage.setItem(KEY, theme);
   } catch {

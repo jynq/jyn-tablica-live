@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type * as Y from "yjs";
 import { fetchHistory } from "./api";
 import { buildTimeline, ReplayDoc, stepIndexAt, type Step } from "./history";
+import { useText } from "./language";
 import { listNotes } from "./notes";
 import { getLayout, listColumns, voteCounts } from "./meeting";
 
 const SPEEDS = [1, 4, 16];
 
 function ReplayBoard({ doc }: { doc: Y.Doc }) {
+  const text = useText();
   const notes = listNotes(doc);
   const columns = getLayout(doc) === "retro" ? listColumns(doc) : [];
   const counts = voteCounts(doc);
@@ -25,12 +27,13 @@ function ReplayBoard({ doc }: { doc: Y.Doc }) {
           {(counts.get(n.id) ?? 0) > 0 && <span className="vote-badge">{"●".repeat(Math.min(counts.get(n.id)!, 5))} {counts.get(n.id)}</span>}
         </div>
       ))}
-      {notes.length === 0 && <div className="board-empty">Na tablicy nic jeszcze nie ma.</div>}
+      {notes.length === 0 && <div className="board-empty">{text.replay.empty}</div>}
     </div>
   );
 }
 
 export function Replay({ room, token, onExit }: { room: string; token: string; onExit: () => void }) {
+  const { locale, replay: text } = useText();
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -83,10 +86,10 @@ export function Replay({ room, token, onExit }: { room: string; token: string; o
   return (
     <div className="replay" data-testid="replay">
       <div className="replay-bar">
-        <strong>Odtwarzanie</strong>
+        <strong>{text.title}</strong>
         {steps && steps.length > 0 ? (
           <>
-            <button type="button" className="btn btn-small" onClick={() => { if (at >= duration) setAt(0); setPlaying((p) => !p); }} data-testid="replay-play" aria-label={playing ? "Pauza" : "Odtwórz"}>
+            <button type="button" className="btn btn-small" onClick={() => { if (at >= duration) setAt(0); setPlaying((p) => !p); }} data-testid="replay-play" aria-label={playing ? text.pause : text.play}>
               {playing ? "⏸" : "▶"}
             </button>
             <input
@@ -96,25 +99,25 @@ export function Replay({ room, token, onExit }: { room: string; token: string; o
               step={1}
               value={at}
               onChange={(e) => { setPlaying(false); setAt(Number(e.target.value)); }}
-              aria-label="Chwila w historii tablicy"
+              aria-label={text.moment}
               data-testid="replay-slider"
             />
             <span className="replay-time" data-testid="replay-time">
-              {step ? new Date(step.ts).toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}
-              <span className="muted"> · krok {index + 1} z {steps.length}</span>
+              {step ? new Date(step.ts).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—"}
+              <span className="muted"> · {text.step(index + 1, steps.length)}</span>
             </span>
-            <span className="replay-speeds" role="group" aria-label="Prędkość">
+            <span className="replay-speeds" role="group" aria-label={text.speed}>
               {SPEEDS.map((s) => (
                 <button key={s} type="button" className="btn btn-small" onClick={() => setSpeed(s)} aria-pressed={s === speed}>{s}×</button>
               ))}
             </span>
           </>
         ) : (
-          <span className="muted">{error ?? (steps ? "Ten pokój nie ma jeszcze historii." : "Wczytuję historię…")}</span>
+          <span className="muted">{error ?? (steps ? text.noHistory : text.loading)}</span>
         )}
-        <button type="button" className="btn btn-small btn-primary" onClick={onExit} data-testid="replay-exit">Wróć do tablicy</button>
+        <button type="button" className="btn btn-small btn-primary" onClick={onExit} data-testid="replay-exit">{text.back}</button>
       </div>
-      <p className="muted replay-hint">Podgląd tylko do odczytu, długie przerwy są skrócone. Na żywej tablicy nic się nie zmienia (Esc wraca).</p>
+      <p className="muted replay-hint">{text.hint}</p>
       <div className="viewport">{doc ? <ReplayBoard doc={doc} /> : <div className="board-area replay-board" />}</div>
     </div>
   );

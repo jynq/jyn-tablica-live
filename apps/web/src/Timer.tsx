@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type * as Y from "yjs";
+import { useText } from "./language";
 import { getTimer, isRunning, pauseTimer, resetTimer, setTimerMinutes, startTimer, timeLeft } from "./meeting";
 import { useYValue } from "./useY";
 
@@ -29,6 +30,7 @@ function beep() {
 }
 
 export function Timer({ doc }: { doc: Y.Doc }) {
+  const { timer: text } = useText();
   const timer = useYValue([doc.getMap("timer")], () => getTimer(doc));
   const [now, setNow] = useState(Date.now());
   const [ended, setEnded] = useState(false);
@@ -57,19 +59,19 @@ export function Timer({ doc }: { doc: Y.Doc }) {
 
   return (
     <div className={`timer${running ? " timer-running" : ""}${ended ? " timer-ended" : ""}`} data-testid="timer">
-      <span className="timer-clock" aria-live="polite">{ended ? "Koniec!" : fmt(left)}</span>
+      <span className="timer-clock" aria-live="polite">{ended ? text.over : fmt(left)}</span>
       {running ? (
-        <button type="button" onClick={() => pauseTimer(doc)} title="Pauza dla wszystkich">⏸</button>
+        <button type="button" onClick={() => pauseTimer(doc)} title={text.pause}>⏸</button>
       ) : (
-        <button type="button" onClick={() => startTimer(doc)} title="Start dla wszystkich" data-testid="timer-start">▶</button>
+        <button type="button" onClick={() => startTimer(doc)} title={text.start} data-testid="timer-start">▶</button>
       )}
-      <button type="button" onClick={() => resetTimer(doc)} title="Od nowa">↺</button>
+      <button type="button" onClick={() => resetTimer(doc)} title={text.reset}>↺</button>
       <select
         value={Math.round(timer.durationMs / 60_000)}
         onChange={(e) => setTimerMinutes(doc, Number(e.target.value))}
         disabled={running}
-        aria-label="Długość minutnika"
-        title="Długość (minuty)"
+        aria-label={text.length}
+        title={text.length}
       >
         {Array.from({ length: 15 }, (_, i) => i + 1).map((m) => (
           <option key={m} value={m}>{m} min</option>

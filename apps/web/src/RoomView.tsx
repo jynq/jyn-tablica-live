@@ -6,6 +6,7 @@ import { checkSession, resetDemo } from "./api";
 import { Board } from "./Board";
 import { addNote, createUndoManager, NOTE_WIDTH } from "./notes";
 import { getParticipantId, loadUser, saveUser, type User } from "./identity";
+import { useText } from "./language";
 import { columnAt } from "./meeting";
 import { REACTIONS, setPresence, throttle, usePeers, type Point, type Reaction } from "./presence";
 import { Cursors } from "./Cursors";
@@ -28,6 +29,7 @@ type Props = {
 };
 
 export function Room({ room, token, onExpired }: Props) {
+  const text = useText();
   // useState, not useMemo: Fast Refresh would replace the document.
   const [doc] = useState(() => new Y.Doc());
   const provider = useYProvider({ party: "tablica", room, doc, options: { params: { token } } });
@@ -71,7 +73,7 @@ export function Room({ room, token, onExpired }: Props) {
 
 
   const clearDemo = async () => {
-    if (!window.confirm("Przywrócić pokój demo do stanu początkowego? Zniknie wszystko, co dodano, u wszystkich osób.")) return;
+    if (!window.confirm(text.room.confirmReset)) return;
     try {
       await resetDemo(token);
     } catch (err) {
@@ -174,7 +176,7 @@ export function Room({ room, token, onExpired }: Props) {
   }, [react]);
 
   const rename = () => {
-    const name = window.prompt("Jak mają Cię widzieć inni?", me.name)?.trim();
+    const name = window.prompt(text.room.askName, me.name)?.trim();
     if (name) {
       const next = { ...me, name: name.slice(0, 24) };
       saveUser(next);
@@ -186,9 +188,9 @@ export function Room({ room, token, onExpired }: Props) {
     <main className={`room${replaying ? " room-replay" : ""}`} style={{ "--me": me.color } as CSSProperties}>
       <header className="room-head">
         <Brand />
-        <h1><a href="/" title="Strona główna">{room}</a></h1>
+        <h1><a href="/" title={text.home.homePage}>{room}</a></h1>
         <span className={`status status-${status}`} data-testid="status">
-          {status === "connected" ? "połączono" : status === "connecting" ? "łączenie…" : "rozłączono"}
+          {status === "connected" ? text.room.connected : status === "connecting" ? text.room.connecting : text.room.disconnected}
         </span>
         <Timer doc={doc} />
         <ThemeToggle />

@@ -1,3 +1,5 @@
+import { getLanguage, getText } from "./language";
+
 type Session = { token: string; expiresAt: number };
 
 const key = (room: string) => `tablica-live:session:${room}`;
@@ -18,12 +20,12 @@ export const clearSession = (room: string) => localStorage.removeItem(key(room))
 async function call(path: string, init: RequestInit): Promise<Record<string, unknown>> {
   let res: Response;
   try {
-    res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...init.headers } });
+    res = await fetch(path, { ...init, headers: { "content-type": "application/json", "accept-language": getLanguage(), ...init.headers } });
   } catch {
-    throw new Error("Brak połączenia z serwerem.");
+    throw new Error(getText().noConnection);
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : `Błąd serwera (${res.status}).`);
+  if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : getText().serverError(res.status));
   return data;
 }
 

@@ -1,7 +1,7 @@
+import { getText } from "./language";
+
 export type User = { name: string; color: string };
 
-const ADJ = ["Szybki", "Cichy", "Wesoły", "Sprytny", "Dzielny", "Śpiący", "Bystry", "Zwinny", "Rudy", "Mądry"];
-const ANIMALS = ["Lis", "Jeż", "Bóbr", "Wilk", "Żubr", "Kot", "Borsuk", "Puchacz", "Dzik", "Rys"];
 export const USER_COLORS = ["#e5484d", "#f76b15", "#e2a400", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f"];
 
 const KEY = "tablica-live:user";
@@ -14,7 +14,8 @@ export function loadUser(): User {
   } catch {
     /* corrupted entry, pick a new one */
   }
-  const user = { name: `${pick(ADJ)} ${pick(ANIMALS)}`, color: pick(USER_COLORS) };
+  const { adjectives, animals } = getText().names;
+  const user = { name: `${pick(adjectives)} ${pick(animals)}`, color: pick(USER_COLORS) };
   localStorage.setItem(KEY, JSON.stringify(user));
   return user;
 }
